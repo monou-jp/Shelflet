@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shelflet - 超軽量 Python ORM システム</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #34495e;
+            --accent-color: #3498db;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            color: #333;
+            line-height: 1.6;
+        }
+        .hero {
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+            color: white;
+            padding: 100px 0;
+            text-align: center;
+        }
+        .hero h1 {
+            font-size: 4rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        .hero p {
+            font-size: 1.5rem;
+            opacity: 0.9;
+        }
+        .section-title {
+            text-align: center;
+            margin-bottom: 50px;
+            position: relative;
+            padding-bottom: 15px;
+        }
+        .section-title::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 3px;
+            background-color: var(--accent-color);
+        }
+        .feature-icon {
+            font-size: 3rem;
+            color: var(--accent-color);
+            margin-bottom: 20px;
+        }
+        .screenshot-dummy {
+            background-color: #f8f9fa;
+            border: 2px dashed #dee2e6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #adb5bd;
+            font-size: 1.2rem;
+            min-height: 300px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+        .code-block {
+            background-color: #2d3436;
+            color: #dfe6e9;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+        .contact-box {
+            background-color: #e3f2fd;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+        }
+        footer {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 40px 0;
+            margin-top: 80px;
+        }
+        .nav-link {
+            font-weight: 500;
+        }
+        .btn-primary {
+            background-color: var(--accent-color);
+            border-color: var(--accent-color);
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
+        <div class="container">
+            <a class="navbar-brand" href="#">Shelflet</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="#features">特徴</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#usage">使い方</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#faq">FAQ</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#license">ライセンス</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#developer">開発元</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="container">
+            <h1>Shelflet</h1>
+            <p>SQLite不要。Python標準ライブラリで動く、究極の軽量ORM</p>
+            <div class="mt-4">
+                <a href="#usage" class="btn btn-primary btn-lg px-4 me-2">今すぐ始める</a>
+                <a href="https://github.com/monou/Shelflet" class="btn btn-outline-light btn-lg px-4">GitHubで見る</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="container my-5">
+        <!-- 概要 -->
+        <section id="about" class="py-5">
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <h2 class="mb-4">設定ゼロ、シンプルに始めたい開発者のために。</h2>
+                    <p>Shelflet（シェルフレット）は、Python組み込みの <code>shelve</code> をベースとした、軽量データ管理ORMシステムです。</p>
+                    <p>データベースサーバーの構築や、SQLiteのファイル管理すら面倒。そんな時のための「ちょうどいい」ソリューションを提供します。モデル定義を書くだけで、バリデーションやリレーションが手に入ります。</p>
+                </div>
+                <div class="col-md-6 text-center">
+                    <img src="asset/img/ss_cmd.png" alt="Shelflet Usage" class="img-fluid rounded shadow">
+                    <p class="text-muted mt-2 small">モデル定義と直感的な操作</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 特徴 -->
+        <section id="features" class="py-5">
+            <h2 class="section-title">主な特徴</h2>
+            <div class="row text-center">
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-box-seam feature-icon"></i>
+                    <h4>外部DB不要</h4>
+                    <p>Python標準ライブラリのみで動作。インストールの手間なく、即座にプロジェクトに導入できます。</p>
+                </div>
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-shield-check feature-icon"></i>
+                    <h4>強力なバリデーション</h4>
+                    <p>モデル定義に基づき、データの型や必須チェックを自動で行います。不正なデータの混入を防ぎます。</p>
+                </div>
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-diagram-3 feature-icon"></i>
+                    <h4>リレーション対応</h4>
+                    <p>多対1（ForeignKey）や多対多（ManyToManyField）をサポート。複雑なデータ構造も直感的に扱えます。</p>
+                </div>
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-lightning-charge feature-icon"></i>
+                    <h4>マルチプロセス安全</h4>
+                    <p>ファイルロック機構（msvcrt/fcntl）により、CGI環境などの複数プロセスからの同時アクセスにも対応。</p>
+                </div>
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-filetype-json feature-icon"></i>
+                    <h4>入出力の柔軟性</h4>
+                    <p>JSON形式でのインポート・エクスポートに標準対応。他システムとの連携やバックアップも簡単です。</p>
+                </div>
+                <div class="col-md-4 mb-4">
+                    <i class="bi bi-search feature-icon"></i>
+                    <h4>柔軟なクエリ</h4>
+                    <p>プロパティによる等値検索に加え、ラムダ式を用いた自由度の高いフィルタリングが可能です。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 使い方 -->
+        <section id="usage" class="py-5 bg-light rounded px-4">
+            <h2 class="section-title">クイックスタート</h2>
+            
+            <h5>1. インストール</h5>
+            <p>外部ライブラリは不要です。<code>shelflet.py</code>をプロジェクトにコピーしてください。</p>
+
+            <h5>2. モデルの定義</h5>
+            <p><code>shelflet.py</code> をインポートしてモデルを定義します。</p>
+            <div class="code-block mb-4">
+                <pre><code>from shelflet import Model, CharField, IntegerField, ForeignKey
+
+class Author(Model):
+    name = CharField(required=True)
+    age = IntegerField()
+
+class Book(Model):
+    title = CharField(required=True)
+    author = ForeignKey(Author, backref='books')
+
+# データの保存
+author = Author(name="門王", age=30)
+author.save()
+
+            book = Book(title="Shelflet入門", author=author)
+            book.save()</code></pre>
+            </div>
+
+            <h5 class="mt-4">3. 高度な検索と連携</h5>
+            <p>複雑な条件でのフィルタリングや、JSON形式でのデータ移行も標準機能でサポートしています。</p>
+            <div class="code-block">
+                <pre><code># ラムダ式によるフィルタリング
+adult_authors = Author.filter(lambda a: a.age >= 20)
+
+# 関連データの取得 (逆参照)
+for book in author.books():
+    print(book.title)
+
+# JSONへのエクスポート
+Author.export_json("authors_backup.json")</code></pre>
+            </div>
+        </section>
+
+        <!-- ライセンス -->
+        <section id="faq" class="py-5">
+            <h2 class="section-title">よくある質問</h2>
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <h5>Q. SQLiteと何が違うのですか？</h5>
+                    <p>A. SQLiteは強力なRDBMSですが、ファイル管理や型定義が切り離されています。ShelfletはPythonオブジェクトとしてデータを扱い、定義と永続化を一体化させることで、より迅速なプロトタイピングを可能にします。</p>
+                </div>
+                <div class="col-md-6 mb-4">
+                    <h5>Q. 大規模なデータにも対応できますか？</h5>
+                    <p>A. Pythonの <code>shelve</code> をベースにしているため、数万件程度のデータであれば軽快に動作しますが、数百万件を超えるような巨大なデータセットや、複雑なトランザクション管理が必要な場合は、PostgreSQLやMySQLなどの利用をお勧めします。</p>
+                </div>
+                <div class="col-md-6 mb-4">
+                    <h5>Q. どのような環境で動きますか？</h5>
+                    <p>A. Python 3.6以降の標準ライブラリのみを使用しているため、Windows, macOS, Linuxのあらゆる環境で動作します。レンタルサーバーのCGI環境など、追加ライブラリのインストールが制限されている場所でも威力を発揮します。</p>
+                </div>
+                <div class="col-md-6 mb-4">
+                    <h5>Q. データの安全性は？</h5>
+                    <p>A. ファイルロック機構により、同時書き込みによる破損を防いでいます。また、JSON形式での書き出しが容易なため、定期的なバックアップも簡単に行えます。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ライセンス -->
+        <section id="license" class="py-5">
+            <h2 class="section-title">ライセンス・商用利用について</h2>
+            <div class="contact-box">
+                <h3>AGPL-3.0 License</h3>
+                <p>ShelfletはオープンソースとしてAGPL-3.0ライセンスで公開されています。</p>
+                <hr>
+                <h4 class="mt-4">商用利用・カスタマイズをご検討の方へ</h4>
+                <p>「AGPLの制限（ソースコード公開義務など）を回避したい」「独自の機能を追加したい」「商用プロジェクトへの導入サポートが必要」といった場合は、<strong>商用ライセンスの発行や、カスタマイズの開発依頼</strong>を承っております。</p>
+                <div class="mt-4">
+                    <a href="https://monou.jp" class="btn btn-primary btn-lg">門王へ相談・お問い合わせ</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- 開発元 -->
+        <section id="developer" class="py-5 text-center">
+            <h2 class="section-title">開発元について</h2>
+            <div class="card mx-auto" style="max-width: 600px;">
+                <div class="card-body">
+                    <h5 class="card-title">門王 (Monou)</h5>
+                    <p class="card-text">
+                        シンプルで強力なツールの開発を通じて、エンジニアの「面倒くさい」を解決することを目指しています。<br>
+                        Shelfletの他にも、様々なWebアプリケーションやユーティリティの開発を行っています。
+                    </p>
+                    <a href="https://monou.jp" class="btn btn-outline-primary">公式ホームページ</a>
+                    <div class="mt-3">
+                        <a href="https://twitter.com/monou_jp" class="me-3"><i class="bi bi-twitter"></i></a>
+                        <a href="https://github.com/monou"><i class="bi bi-github"></i></a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container text-center">
+            <p>&copy; 2026 Shelflet Project / Developed by <a href="https://monou.jp" class="text-white">門王</a></p>
+            <p class="small opacity-75">Produced by <a href="https://monou.jp" class="text-white text-decoration-none">monou.jp</a></p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

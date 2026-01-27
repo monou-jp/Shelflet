@@ -147,11 +147,15 @@ Message.export_json("messages.json")
 Product.export_json("products.json")
 
 # JSONインポートの例（既存のデータを削除してからインポート）
-for path in ["product.db", "product.db.bak", "product.db.dat", "product.db.dir"]:
-    try:
-        os.remove(path)
-    except FileNotFoundError:
-        pass
+Product.clear_database()
 
 Product.import_json("products.json")
 print(f"インポートされた製品: {[p.name for p in Product.all()]}")
+
+# 後片付け（必要に応じて）
+User.clear_database()
+Group.clear_database()
+Message.clear_database()
+Product.clear_database()
+for f in ["groups.json", "users.json", "messages.json", "products.json"]:
+    if os.path.exists(f): os.remove(f)

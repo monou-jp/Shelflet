@@ -1,8 +1,75 @@
 import shelve
 import uuid
 import json
+import threading
+import os
+import time
 from datetime import date, datetime, time
 from operator import attrgetter
+
+# OSに応じたファイルロックの実装
+if os.name == 'nt':
+    import msvcrt
+    def lock_file(f):
+        # f.fileno() の位置から 1 バイトをロック
+        # msvcrt.locking は現在のシーク位置からロックする
+        # すでにロックされている場合はブロックする
+        try:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+        except (OSError, IOError) as e:
+            # 他のプロセスがロックしている場合、ここに来る可能性がある
+            # LK_LOCK は本来待機するはずだが、OS設定や環境によって振る舞いが異なることがある
+            raise
+    def unlock_file(f):
+        try:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        except (OSError, IOError):
+            pass
+else:
+    import fcntl
+    def lock_file(f):
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    def unlock_file(f):
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+# スレッドセーフのためのロック
+_db_lock = threading.RLock()
+_counter_lock = threading.Lock()
+
+def _safe_shelve_open(filename, flag='c', writeback=False):
+    """マルチプロセス対応の安全なshelve.open"""
+    lock_filename = filename + ".lock"
+    # ロックファイルを使用して排他制御
+    lock_f = open(lock_filename, 'a+')
+    try:
+        lock_file(lock_f)
+        # shelve.openをリトライ付きで実行（他のプロセスが閉じるのを待つ）
+        max_retries = 20
+        for i in range(max_retries):
+            try:
+                db = shelve.open(filename, flag=flag, writeback=writeback)
+                # dbオブジェクトにロックファイルを保持させ、閉じるときに解放するようにする
+                original_close = db.close
+                def secure_close():
+                    try:
+                        original_close()
+                    finally:
+                        try:
+                            unlock_file(lock_f)
+                            lock_f.close()
+                        except:
+                            pass
+                db.close = secure_close
+                return db
+            except Exception:
+                if i == max_retries - 1:
+                    raise
+                time.sleep(0.2)
+    except:
+        lock_f.close()
+        raise
 
 # --------------------
 # フィールド定義
@@ -53,35 +120,54 @@ class AutoField(Field):
         if cls._counter_initialized:
             return
 
-        try:
-            # カウンター値をファイルから読み込む
-            with open(cls._counter_file, 'r') as f:
-                cls._counter = int(f.read().strip())
-        except (FileNotFoundError, ValueError):
-            # ファイルがない場合や値が不正な場合は0から開始
-            cls._counter = 0
+        db_path = cls._counter_file
+        # Model.base_dir が設定されている場合、カウンターファイルもそのディレクトリに置く
+        if Model.base_dir and not os.path.isabs(db_path):
+            db_path = os.path.join(Model.base_dir, db_path)
 
-        # 既存のデータベースから最大値を取得
-        for model_cls in Model.__subclasses__():
-            for field_name, field in model_cls._fields.items():
-                if isinstance(field, AutoField):
-                    try:
-                        # 全オブジェクトを取得して最大値を探す
-                        objects = model_cls.all()
-                        if objects:
-                            max_value = max(getattr(obj, field_name, 0) or 0 for obj in objects)
-                            cls._counter = max(cls._counter, max_value)
-                    except Exception:
-                        # エラーが発生した場合は無視して続行
-                        pass
+        lock_filename = db_path + ".lock"
+        with open(lock_filename, 'a+') as lock_f:
+            lock_file(lock_f)
+            try:
+                try:
+                    # カウンター値をファイルから読み込む
+                    if os.path.exists(db_path):
+                        with open(db_path, 'r') as f:
+                            content = f.read().strip()
+                            if content:
+                                try:
+                                    cls._counter = int(content)
+                                except ValueError:
+                                    cls._counter = 0
+                except (FileNotFoundError, IOError):
+                    # ファイルがない場合や値が不正な場合は0から開始
+                    cls._counter = 0
 
-        cls._counter_initialized = True
+                # 既存のデータベースから最大値を取得
+                for model_cls in Model.__subclasses__():
+                    for field_name, field in model_cls._fields.items():
+                        if isinstance(field, AutoField):
+                            try:
+                                # 全オブジェクトを取得して最大値を探す
+                                objects = model_cls.all()
+                                if objects:
+                                    max_value = max(getattr(obj, field_name, 0) or 0 for obj in objects)
+                                    cls._counter = max(cls._counter, max_value)
+                            except Exception:
+                                # エラーが発生した場合は無視して続行
+                                pass
+                cls._counter_initialized = True
+            finally:
+                unlock_file(lock_f)
 
     @classmethod
     def _save_counter(cls):
         """カウンター値をファイルに保存"""
+        db_path = cls._counter_file
+        if Model.base_dir and not os.path.isabs(db_path):
+            db_path = os.path.join(Model.base_dir, db_path)
         try:
-            with open(cls._counter_file, 'w') as f:
+            with open(db_path, 'w') as f:
                 f.write(str(cls._counter))
         except Exception:
             # エラーが発生した場合は無視（次回起動時に再取得される）
@@ -91,21 +177,51 @@ class AutoField(Field):
         # カウンターの初期化
         AutoField._initialize_counter()
 
-        # カウンターをインクリメント
-        AutoField._counter += 1
+        db_path = AutoField._counter_file
+        if Model.base_dir and not os.path.isabs(db_path):
+            db_path = os.path.join(Model.base_dir, db_path)
+        
+        lock_filename = db_path + ".lock"
+        with _counter_lock:
+            # カウンター値を再読み込み（他プロセスの更新を反映）
+            with open(lock_filename, 'a+') as lock_f:
+                lock_file(lock_f)
+                try:
+                    try:
+                        if os.path.exists(db_path):
+                            with open(db_path, 'r') as f:
+                                content = f.read().strip()
+                                if content:
+                                    try:
+                                        val = int(content)
+                                        if val > AutoField._counter:
+                                            AutoField._counter = val
+                                    except ValueError:
+                                        # int変換に失敗した場合は無視
+                                        pass
+                    except (FileNotFoundError, IOError):
+                        pass
 
-        # カウンター値を保存
-        AutoField._save_counter()
+                    # カウンターをインクリメント
+                    AutoField._counter += 1
+                    current_val = AutoField._counter
 
-        return AutoField._counter
+                    # カウンター値を保存
+                    AutoField._save_counter()
+                finally:
+                    unlock_file(lock_f)
+
+        return current_val
 
     def validate(self, value):
         if value is None:
             value = self.get_default()
-        elif isinstance(value, int) and value > AutoField._counter:
-            # 既存の値が現在のカウンターより大きい場合、カウンターを更新
-            AutoField._counter = value
-            AutoField._save_counter()
+        elif isinstance(value, int):
+            with _counter_lock:
+                if value > AutoField._counter:
+                    # 既存の値が現在のカウンターより大きい場合、カウンターを更新
+                    AutoField._counter = value
+                    AutoField._save_counter()
 
         if not isinstance(value, int):
             raise TypeError(f"{self.name} は自動採番された整数である必要があります")
@@ -313,13 +429,13 @@ class ModelMeta(type):
                 def make_backref(fname, model_cls):
                     def related(self):
                         """逆参照によって関連オブジェクトを取得するメソッド"""
-                        objs = model_cls.all()
                         if isinstance(model_cls._fields[fname], ForeignKey):
                             # 外部キーの場合
-                            return [o for o in objs if getattr(o, fname) and getattr(o, fname).id == self.id]
+                            return model_cls.where(**{fname: self})
                         elif isinstance(model_cls._fields[fname], ManyToManyField):
                             # 多対多の場合
-                            return [o for o in objs if self in getattr(o, fname)]
+                            objs = model_cls.all()
+                            return [o for o in objs if self.id in [x.id for x in getattr(o, fname)]]
                         return []
                     return related
                 method = make_backref(field.name, new_cls)
@@ -335,6 +451,7 @@ class Model(metaclass=ModelMeta):
     db_file = 'data.db'  # デフォルトのデータベースファイル名
     _index_cache = None  # インデックスキャッシュ（高速化のため）
     __version__ = '1.0'  # バージョン情報
+    base_dir = None      # データベースファイルのベースディレクトリ
 
     def __init__(self, **kwargs):
         """
@@ -352,16 +469,23 @@ class Model(metaclass=ModelMeta):
                 value = validated_value
             setattr(self, name, value)
 
+    @classmethod
+    def get_db_path(cls):
+        """データベースファイルのフルパスを取得する"""
+        if cls.base_dir and not os.path.isabs(cls.db_file):
+            return os.path.join(cls.base_dir, cls.db_file)
+        return cls.db_file
+
     def to_dict(self):
         """オブジェクトを辞書形式に変換する"""
         data = {}
         for k, field in self._fields.items():
             val = getattr(self, k)
             if isinstance(field, ForeignKey):
-                data[k] = val.id if val else None
+                data[k] = val.id if hasattr(val, 'id') else val
             elif isinstance(field, ManyToManyField):
-                data[k] = [obj.id for obj in val] if val else []
-            elif isinstance(field, (DateField, DateTimeField, TimeField)) and val:
+                data[k] = [obj.id if hasattr(obj, 'id') else obj for obj in val] if val else []
+            elif isinstance(field, (DateField, DateTimeField, TimeField)) and hasattr(val, 'isoformat'):
                 data[k] = val.isoformat()
             else:
                 data[k] = val
@@ -397,20 +521,23 @@ class Model(metaclass=ModelMeta):
         """
         # ユニーク制約のチェック
         cls = self.__class__
-        for field_name, field in cls._fields.items():
-            if field.unique:
-                value = getattr(self, field_name)
-                if value is not None:  # None値はユニーク制約チェックから除外
-                    # 同じ値を持つ他のオブジェクトを検索
-                    existing = cls.where(**{field_name: value})
-                    # 自分自身以外に同じ値を持つオブジェクトがあればエラー
-                    if any(obj.id != self.id for obj in existing):
-                        raise ValueError(f"{field_name}の値 '{value}' は既に使用されています。ユニークな値を指定してください。")
+        db_path = cls.get_db_path()
+        with _db_lock:
+            # save全体を_safe_shelve_openで囲む（ユニークチェックも含めてアトミックにするため）
+            with _safe_shelve_open(db_path, writeback=True) as db:
+                for field_name, field in cls._fields.items():
+                    if field.unique:
+                        value = getattr(self, field_name)
+                        if value is not None:  # None値はユニーク制約チェックから除外
+                            # データベースから直接検索（キャッシュを使わず最新の状態を見る）
+                            for k, v in db.items():
+                                if v.get(field_name) == value and str(k) != str(self.id):
+                                    raise ValueError(f"{field_name}の値 '{value}' は既に使用されています。ユニークな値を指定してください。")
 
-        with shelve.open(self.db_file, writeback=True) as db:
-            db[self.id] = self.to_dict()  # 辞書形式に変換して保存
-        if self.__class__._index_cache is not None:
-            self.__class__._index_cache[self.id] = self  # キャッシュも更新
+                db[str(self.id)] = self.to_dict()  # 辞書形式に変換して保存
+            
+            if self.__class__._index_cache is not None:
+                self.__class__._index_cache[self.id] = self  # キャッシュも更新
 
     def delete(self):
         """
@@ -418,31 +545,35 @@ class Model(metaclass=ModelMeta):
         関連するオブジェクトも適切に処理する
         """
         cls = self.__class__
-        # 全モデルクラスをチェック
-        for model in Model.__subclasses__():
-            for fname, field in model._fields.items():
-                # 外部キーの場合
-                if isinstance(field, ForeignKey) and field.model_class == cls:
-                    if field.on_delete == "cascade":
-                        # カスケード削除が指定されている場合、関連オブジェクトも削除
-                        for obj in model.where(**{fname: self}):
-                            obj.delete()
-                # 多対多の場合
-                if isinstance(field, ManyToManyField) and field.model_class == cls:
-                    # 関連オブジェクトから自分への参照を削除
-                    for obj in model.all():
-                        old = getattr(obj, fname)
-                        new = [o for o in old if o.id != self.id]
-                        if len(old) != len(new):
-                            setattr(obj, fname, new)
-                            obj.save()
-        # データベースから削除
-        with shelve.open(cls.db_file, writeback=True) as db:
-            if self.id in db:
-                del db[self.id]
-        # キャッシュからも削除
-        if cls._index_cache:
-            cls._index_cache.pop(self.id, None)
+        with _db_lock:
+            # 全モデルクラスをチェック
+            for model in Model.__subclasses__():
+                for fname, field in model._fields.items():
+                    # 外部キーの場合
+                    if isinstance(field, ForeignKey) and field.model_class == cls:
+                        if field.on_delete == "cascade":
+                            # カスケード削除が指定されている場合、関連オブジェクトも削除
+                            for obj in model.where(**{fname: self}):
+                                obj.delete()
+                    # 多対多の場合
+                    if isinstance(field, ManyToManyField) and field.model_class == cls:
+                        # 関連オブジェクトから自分への参照を削除
+                        for obj in model.all():
+                            old = getattr(obj, fname)
+                            new = [o for o in old if o.id != self.id]
+                            if len(old) != len(new):
+                                setattr(obj, fname, new)
+                                obj.save()
+            # データベースから削除
+            db_path = cls.get_db_path()
+            with _safe_shelve_open(db_path, writeback=True) as db:
+                if str(self.id) in db:
+                    del db[str(self.id)]
+                elif self.id in db:
+                    del db[self.id]
+            # キャッシュからも削除
+            if cls._index_cache is not None:
+                cls._index_cache.pop(self.id, None)
 
     @classmethod
     def open(cls, index=False):
@@ -452,13 +583,15 @@ class Model(metaclass=ModelMeta):
         Args:
             index (bool): Trueの場合、全データをメモリにキャッシュする（高速化）
         """
-        if index:
-            with shelve.open(cls.db_file) as db:
-                # 全データをメモリにロード
-                cls._index_cache = {k: cls._from_dict(v) for k, v in db.items()}
-        else:
-            # キャッシュを無効化
-            cls._index_cache = None
+        db_path = cls.get_db_path()
+        with _db_lock:
+            if index:
+                with _safe_shelve_open(db_path) as db:
+                    # 全データをメモリにロード
+                    cls._index_cache = {k: cls._from_dict(v) for k, v in db.items()}
+            else:
+                # キャッシュを無効化
+                cls._index_cache = None
 
     @classmethod
     def all(cls, order_by=None, limit=None, offset=None):
@@ -474,14 +607,22 @@ class Model(metaclass=ModelMeta):
             list: モデルオブジェクトのリスト
         """
         # キャッシュがあればそれを使用、なければDBから読み込み
-        data = list(cls._index_cache.values()) if cls._index_cache else [
-            cls._from_dict(v) for v in shelve.open(cls.db_file).values()
-        ]
+        db_path = cls.get_db_path()
+        with _db_lock:
+            if cls._index_cache is not None:
+                data = list(cls._index_cache.values())
+            else:
+                with _safe_shelve_open(db_path) as db:
+                    data = [cls._from_dict(v) for v in db.values()]
         # ソート処理
         if order_by:
             reverse = order_by.startswith("-")  # '-'で始まる場合は降順
             key = order_by.lstrip("-")
-            data.sort(key=attrgetter(key), reverse=reverse)
+            try:
+                data.sort(key=attrgetter(key), reverse=reverse)
+            except AttributeError:
+                # 指定されたフィールドが存在しない場合はソートしない
+                pass
         # オフセット処理（ページネーション）
         if offset:
             data = data[offset:]
@@ -502,18 +643,19 @@ class Model(metaclass=ModelMeta):
             list: 条件に一致するモデルオブジェクトのリスト
         """
         results = []
-        for obj in cls.all():
-            match = True
-            for k, v in conditions.items():
-                val = getattr(obj, k, None)
-                if isinstance(val, Model):
-                    # モデルオブジェクトの場合はIDで比較
-                    match = match and (val.id == v.id)
-                else:
-                    # 通常の値は等価比較
-                    match = match and (val == v)
-            if match:
-                results.append(obj)
+        with _db_lock:
+            for obj in cls.all():
+                match = True
+                for k, v in conditions.items():
+                    val = getattr(obj, k, None)
+                    if isinstance(val, Model):
+                        # モデルオブジェクトの場合はIDで比較
+                        match = match and (val.id == v.id)
+                    else:
+                        # 通常の値は等価比較
+                        match = match and (val == v)
+                if match:
+                    results.append(obj)
         return results
 
     @classmethod
@@ -527,7 +669,8 @@ class Model(metaclass=ModelMeta):
         Returns:
             list: 条件に一致するモデルオブジェクトのリスト
         """
-        return [obj for obj in cls.all() if fn(obj)]
+        with _db_lock:
+            return [obj for obj in cls.all() if fn(obj)]
 
     @classmethod
     def get_by_id(cls, obj_id):
@@ -540,13 +683,17 @@ class Model(metaclass=ModelMeta):
         Returns:
             Model: 見つかったオブジェクト、存在しない場合はNone
         """
-        if cls._index_cache:
-            # キャッシュがあればそこから取得（高速）
-            return cls._index_cache.get(obj_id)
-        # キャッシュがなければDBから直接取得
-        with shelve.open(cls.db_file) as db:
-            raw = db.get(obj_id)
-            return cls._from_dict(raw) if raw else None
+        db_path = cls.get_db_path()
+        with _db_lock:
+            if cls._index_cache is not None:
+                # キャッシュがあればそこから取得（高速）
+                return cls._index_cache.get(obj_id)
+            # キャッシュがなければDBから直接取得
+            with _safe_shelve_open(db_path) as db:
+                raw = db.get(str(obj_id))
+                if raw is None and not isinstance(obj_id, str):
+                    raw = db.get(obj_id)
+                return cls._from_dict(raw) if raw else None
 
     @classmethod
     def export_json(cls, path):
@@ -556,6 +703,8 @@ class Model(metaclass=ModelMeta):
         Args:
             path (str): 出力先のJSONファイルパス
         """
+        # pathがディレクトリのみ指定された場合や、base_dirを考慮すべきか？
+        # 一般的なexport_json(path)は呼び出し側がフルパスを指定することを期待する。
         with open(path, 'w', encoding='utf-8') as f:
             json.dump([obj.to_dict() for obj in cls.all()], f, ensure_ascii=False, indent=2)
 
@@ -572,6 +721,33 @@ class Model(metaclass=ModelMeta):
             for row in data:
                 obj = cls._from_dict(row)
                 obj.save()
+
+    @classmethod
+    def clear_database(cls):
+        """データベースファイルを物理的に削除する"""
+        db_path = cls.get_db_path()
+        for ext in ["", ".lock", ".bak", ".dat", ".dir"]:
+            full_path = db_path + ext
+            if os.path.exists(full_path):
+                try:
+                    os.remove(full_path)
+                except:
+                    pass
+        # AutoFieldのカウンターもリセット
+        if any(isinstance(f, AutoField) for f in cls._fields.values()):
+            AutoField._counter = 0
+            AutoField._counter_initialized = False
+            # カウンターファイルも削除
+            counter_path = AutoField._counter_file
+            if Model.base_dir and not os.path.isabs(counter_path):
+                counter_path = os.path.join(Model.base_dir, counter_path)
+            for ext in ["", ".lock"]:
+                full_path = counter_path + ext
+                if os.path.exists(full_path):
+                    try:
+                        os.remove(full_path)
+                    except:
+                        pass
 
     def __repr__(self):
         fields = ", ".join(f"{k}={getattr(self, k)!r}" for k in self._fields)

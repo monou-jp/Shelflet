@@ -43,6 +43,11 @@ class AllFieldsModel(Model):
 
 @pytest.fixture(autouse=True)
 def setup_and_teardown():
+    # Set base directory for tests
+    test_dir = os.path.join(os.getcwd(), "tests", "data_basic")
+    os.makedirs(test_dir, exist_ok=True)
+    Model.base_dir = test_dir
+
     # 初期化
     User.open(index=True)
     Group.open(index=True)
@@ -50,22 +55,24 @@ def setup_and_teardown():
     AllFieldsModel.open(index=True)
 
     # テスト前にDBファイルを削除
-    db_files = ["test_user.db", "test_group.db", "test_msg.db", "test_all_fields.db"]
-    for path in db_files:
-        for ext in ["", ".bak", ".dat", ".dir"]:
-            try:
-                os.remove(path + ext)
-            except FileNotFoundError:
-                pass
+    User.clear_database()
+    Group.clear_database()
+    Message.clear_database()
+    AllFieldsModel.clear_database()
     yield
 
     # テスト後の後片付け
-    for path in db_files:
-        for ext in ["", ".bak", ".dat", ".dir"]:
-            try:
-                os.remove(path + ext)
-            except FileNotFoundError:
-                pass
+    User.clear_database()
+    Group.clear_database()
+    Message.clear_database()
+    AllFieldsModel.clear_database()
+    
+    # Remove the test data directory
+    try:
+        import shutil
+        shutil.rmtree(test_dir)
+    except:
+        pass
 
 def test_create_user():
     u = User(name="Test")
@@ -97,11 +104,7 @@ def test_export_import(tmp_path):
     u = User(name="ExportTest"); u.save()
     export_path = tmp_path / "export.json"
     User.export_json(export_path)
-    for path in ["test_user.db", "test_user.db.bak", "test_user.db.dat", "test_user.db.dir"]:
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+    User.clear_database()
     User.import_json(export_path)
     users = User.all()
     assert len(users) == 1
@@ -208,11 +211,7 @@ def test_datetime_json():
     AllFieldsModel.export_json(export_path)
 
     # DBをクリア
-    for ext in ["", ".bak", ".dat", ".dir"]:
-        try:
-            os.remove("test_all_fields.db" + ext)
-        except FileNotFoundError:
-            pass
+    AllFieldsModel.clear_database()
 
     # JSONからインポート
     AllFieldsModel.import_json(export_path)
