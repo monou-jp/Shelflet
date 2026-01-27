@@ -92,4 +92,4 @@ Shelfletは、複数のスレッドやプロセスからの同時アクセスに
 
 ## ライセンス
 
-MIT License
+BSD 3-Clause License
