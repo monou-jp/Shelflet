@@ -1,161 +1,156 @@
+"""
+Shelflet の使用例
+
+    python example.py
+
+データは一時ディレクトリに保存され、実行後に削除されます。
+"""
 import os
-from shelflet import (
-    Model, CharField, IntegerField, BooleanField, DateField, 
-    ForeignKey, ManyToManyField, FloatField, TextField, 
-    DateTimeField, TimeField, AutoField
-)
+import shutil
+import tempfile
 from datetime import date, datetime, time
 
+from shelflet import (
+    AutoField, BooleanField, CharField, DateField, DateTimeField, EmailField, FloatField,
+    ForeignKey, IntegerField, JSONField, ManyToManyField, Model, ProtectedError, TextField,
+    TimeField,
+)
+
+# 保存先ディレクトリ（省略時はカレントディレクトリ）
+Model.base_dir = tempfile.mkdtemp(prefix="shelflet_example_")
+
+
+# ---------------------------------------------------------------
 # モデル定義
-class User(Model):
-    name = CharField(required=True)
-    db_file = "user.db"
+# ---------------------------------------------------------------
+class Timestamped(Model):
+    """共通フィールドをまとめた抽象モデル（データベースは持たない）"""
+    __abstract__ = True
+    created_at = DateTimeField(auto_now_add=True)
+    updated_at = DateTimeField(auto_now=True)
+
+
+class User(Timestamped):
+    name = CharField(required=True, max_length=50)
+    email = EmailField(unique=True)
+    age = IntegerField(min_value=0)
+    db_file = "user.db"  # 省略すると "user.db"（クラス名の小文字）になります
+
 
 class Group(Model):
     name = CharField(required=True)
     members = ManyToManyField(User, backref="groups")
-    db_file = "group.db"
 
-class Message(Model):
+
+class Message(Timestamped):
     user = ForeignKey(User, backref="messages", on_delete="cascade")
     content = CharField(required=True)
-    db_file = "msg.db"
 
-# 全フィールドタイプを使用したモデル
+
+class Category(Model):
+    name = CharField(required=True)
+    parent = ForeignKey("self", backref="children", on_delete="cascade")  # 自己参照
+
+
 class Product(Model):
-    # 基本フィールド
+    product_number = AutoField()              # 1, 2, 3 ... と自動採番
     name = CharField(required=True)
     description = TextField()
-    price = FloatField()
-    stock = IntegerField(default=0)
+    category = ForeignKey(Category, backref="products", on_delete="protect")
+    price = FloatField(min_value=0)
+    stock = IntegerField(default=0, min_value=0)
+    status = CharField(choices=["draft", "published"], default="draft")
     is_available = BooleanField(default=True)
-
-    # 日付・時間フィールド
-    created_at = DateTimeField()
+    specs = JSONField(default=dict)
     release_date = DateField()
     daily_restock_time = TimeField()
 
-    # 自動採番フィールド
-    product_number = AutoField()
 
-    db_file = "product.db"
+# ---------------------------------------------------------------
+# 基本的な CRUD とリレーション
+# ---------------------------------------------------------------
+print("--- 基本操作 ---")
+alice = User.create(name="Alice", email="alice@example.com", age=31)
+bob = User(name="Bob", email="bob@example.com", age=17).save()
 
-# 初期化
-User.open(index=True)
-Group.open(index=True)
-Message.open(index=True)
-Product.open(index=True)
+Group.create(name="Team A", members=[alice, bob])
+Message.create(user=alice, content="Hello!")
+Message.create(user=alice, content="How are you?")
 
-# ユーザー作成
-alice = User(name="Alice"); alice.save()
-bob = User(name="Bob"); bob.save()
+print("Alice のメッセージ:", [m.content for m in alice.messages()])
+print("Alice のグループ:", [g.name for g in alice.groups()])
 
-# グループ作成（多対多）
-g = Group(name="Team A", members=[alice, bob])
-g.save()
+# ---------------------------------------------------------------
+# 検索（ルックアップ / チェーン可能なクエリ）
+# ---------------------------------------------------------------
+print("\n--- 検索 ---")
+print("20 歳以上:", [u.name for u in User.where(age__gte=20)])
+print("名前に 'o' を含む:", [u.name for u in User.where(name__icontains="o")])
+print("1 件取得:", User.get(email="bob@example.com"))
+print("件数:", User.count(), "/ 存在確認:", User.exists(name="Carol"))
 
-# メッセージ作成（多対1）
-Message(user=alice, content="Hello!").save()
-Message(user=alice, content="How are you?").save()
+# ---------------------------------------------------------------
+# 自動採番・JSONField・ページネーション
+# ---------------------------------------------------------------
+print("\n--- 商品 ---")
+pc = Category.create(name="PC")
+laptop_cat = Category.create(name="ノートPC", parent=pc)
 
-# 逆参照：User.messages()
-for msg in alice.messages():
-    print("[Alice's message]", msg.content)
+Product.bulk_create([
+    Product(name="ノートパソコン", category=laptop_cat, price=89999, stock=10,
+            specs={"ram": "16GB", "ssd": "512GB"}, release_date=date.today(),
+            daily_restock_time=time(9, 0)),
+    Product(name="スマートフォン", price=79999.99, stock=20, status="published",
+            release_date="2026-04-01"),   # ISO 形式の文字列も自動で変換されます
+    Product(name="タブレット", price=49800, stock=0),
+])
 
-# 逆参照：User.groups()
-for group in alice.groups():
-    print("[Alice's group]", group.name)
+query = Product.query().where(price__gte=50000).order_by("-price")
+print("5 万円以上（高い順）:", [(p.product_number, p.name) for p in query])
+print("1 ページ目:", [p.name for p in Product.all(order_by="product_number", limit=2)])
+print("2 ページ目:", [p.name for p in Product.all(order_by="product_number", limit=2, offset=2)])
+print("ノートPC のスペック:", Product.get(name="ノートパソコン").specs)
 
-# 外部キー検索
-msgs = Message.where(user=alice)
-for m in msgs:
-    print("[Search result]", m.content)
+# まとめて更新
+updated = Product.query().where(stock=0).update(is_available=False)
+print(f"在庫切れ {updated} 件を販売停止にしました")
 
-# カスケード削除：User削除で関連Messageも削除
-alice.delete()
+# ---------------------------------------------------------------
+# プロセス間でも安全な「読み込み → 変更 → 保存」
+# ---------------------------------------------------------------
+with Product.exclusive():
+    item = Product.get(name="スマートフォン")
+    item.stock -= 1
+    item.save()
+print("スマートフォンの在庫:", Product.get(name="スマートフォン").stock)
 
-print("[All remaining users]", User.all())
-print("[All remaining messages]", Message.all())
+# ---------------------------------------------------------------
+# バリデーションと削除時の動作
+# ---------------------------------------------------------------
+print("\n--- バリデーション ---")
+for kwargs in ({"description": "名前なし"}, {"name": "x", "price": -1}, {"name": "x", "status": "secret"}):
+    try:
+        Product(**kwargs)
+    except (ValueError, TypeError) as e:
+        print("エラー:", e)
 
-# 全フィールドタイプの使用例
-print("\n--- 全フィールドタイプの使用例 ---")
-# 現在の日時を取得
-now = datetime.now()
-today = date.today()
-current_time = time(12, 30, 0)
-
-# 製品の作成
-laptop = Product(
-    name="ノートパソコン",
-    description="高性能ノートパソコン、8GB RAM、256GB SSD",
-    price=89999.99,
-    stock=10,
-    is_available=True,
-    created_at=now,
-    release_date=today,
-    daily_restock_time=current_time
-)
-laptop.save()
-
-smartphone = Product(
-    name="スマートフォン",
-    description="最新モデルのスマートフォン",
-    price=79999.99,
-    stock=20,
-    is_available=True,
-    created_at=now,
-    release_date=today,
-    daily_restock_time=current_time
-)
-smartphone.save()
-
-# フィルタリングの例
-print("\n--- フィルタリングの例 ---")
-expensive_products = Product.filter(lambda p: p.price > 80000)
-print(f"高価な製品: {[p.name for p in expensive_products]}")
-
-# ソートの例（昇順）
-print("\n--- ソートの例 ---")
-sorted_by_price_asc = Product.all(order_by="price")
-print(f"価格の安い順: {[p.name for p in sorted_by_price_asc]}")
-
-# ソートの例（降順）
-sorted_by_price_desc = Product.all(order_by="-price")
-print(f"価格の高い順: {[p.name for p in sorted_by_price_desc]}")
-
-# ページネーションの例
-print("\n--- ページネーションの例 ---")
-page1 = Product.all(limit=1, offset=0)
-print(f"1ページ目: {[p.name for p in page1]}")
-page2 = Product.all(limit=1, offset=1)
-print(f"2ページ目: {[p.name for p in page2]}")
-
-# バリデーションの例
-print("\n--- バリデーションの例 ---")
 try:
-    # 必須フィールドがない場合
-    invalid_product = Product(description="説明のみ")
-    invalid_product.save()
-except ValueError as e:
-    print(f"バリデーションエラー: {e}")
+    laptop_cat.delete()   # 商品から参照されているので削除できない（on_delete="protect"）
+except ProtectedError as e:
+    print("削除不可:", e)
 
-# JSONエクスポート
-print("\n--- JSONエクスポート/インポート ---")
-Group.export_json("groups.json")
-User.export_json("users.json")
-Message.export_json("messages.json")
-Product.export_json("products.json")
+alice.delete()  # on_delete="cascade" により Alice のメッセージも削除される
+print("残りのメッセージ数:", Message.count())
 
-# JSONインポートの例（既存のデータを削除してからインポート）
-Product.clear_database()
+# ---------------------------------------------------------------
+# JSON エクスポート / インポート
+# ---------------------------------------------------------------
+print("\n--- JSON ---")
+path = os.path.join(Model.base_dir, "products.json")
+Product.export_json(path)
+count = Product.import_json(path, clear=True)
+print(f"{count} 件をインポートしました:", [p.name for p in Product.all(order_by="product_number")])
 
-Product.import_json("products.json")
-print(f"インポートされた製品: {[p.name for p in Product.all()]}")
-
-# 後片付け（必要に応じて）
-User.clear_database()
-Group.clear_database()
-Message.clear_database()
-Product.clear_database()
-for f in ["groups.json", "users.json", "messages.json", "products.json"]:
-    if os.path.exists(f): os.remove(f)
+# 後片付け
+shutil.rmtree(Model.base_dir, ignore_errors=True)
+print("\n完了しました。", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))

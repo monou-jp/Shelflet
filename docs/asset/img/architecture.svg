@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" role="img" aria-labelledby="t d">
+  <title id="t">Shelflet の仕組み</title>
+  <desc id="d">アプリのコードが Shelflet のバリデーション・クエリ・リレーション・自動採番を経由し、ファイルロックを取得してから shelve のデータベースファイルに読み書きする構成図</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5d6d7e"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#1b2631" flood-opacity=".12"/>
+    </filter>
+  </defs>
+  <style>
+    .sans { font-family: 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', Meiryo, sans-serif; }
+    .mono { font-family: 'Cascadia Mono', Consolas, Menlo, monospace; }
+    .h { font-size: 17px; font-weight: 700; fill: #1b2631; }
+    .s { font-size: 13px; fill: #5d6d7e; }
+    .chip { font-size: 14px; font-weight: 600; fill: #1b4f72; }
+    .code { font-size: 13px; fill: #dfe6e9; }
+    .file { font-size: 13px; fill: #1b2631; }
+  </style>
+
+  <rect width="900" height="380" rx="16" fill="#f8fafc"/>
+
+  <!-- あなたのコード -->
+  <g transform="translate(24 46)" filter="url(#sh)">
+    <rect width="232" height="290" rx="12" fill="#2d3436"/>
+  </g>
+  <g transform="translate(24 46)">
+    <circle cx="20" cy="20" r="5" fill="#ff6b6b"/><circle cx="36" cy="20" r="5" fill="#feca57"/><circle cx="52" cy="20" r="5" fill="#1dd1a1"/>
+    <text x="16" y="62" class="sans" font-size="15" font-weight="700" fill="#fff">あなたのコード</text>
+    <text x="16" y="96" class="mono code"><tspan fill="#74b9ff">class</tspan> User(Model):</text>
+    <text x="32" y="116" class="mono code">name = CharField()</text>
+    <text x="16" y="150" class="mono code">User.create(name=<tspan fill="#55efc4">"A"</tspan>)</text>
+    <text x="16" y="184" class="mono code">User.where(</text>
+    <text x="32" y="204" class="mono code">age__gte=<tspan fill="#fab1a0">20</tspan>)</text>
+    <text x="16" y="238" class="mono code"><tspan fill="#74b9ff">with</tspan> Stock.exclusive():</text>
+    <text x="32" y="258" class="mono code">...</text>
+  </g>
+
+  <path d="M262 190 H 300" stroke="#5d6d7e" stroke-width="2.5" fill="none" marker-end="url(#arr)"/>
+
+  <!-- Shelflet -->
+  <g transform="translate(306 28)">
+    <rect width="300" height="326" rx="14" fill="#ffffff" stroke="#3498db" stroke-width="2" filter="url(#sh)"/>
+    <text x="150" y="36" text-anchor="middle" class="sans h">Shelflet</text>
+    <text x="150" y="56" text-anchor="middle" class="sans s">shelflet.py 1 ファイル / 標準ライブラリのみ</text>
+
+    <g class="sans">
+      <rect x="20" y="74" width="124" height="54" rx="10" fill="#eaf4fc"/>
+      <text x="82" y="98" text-anchor="middle" class="chip">バリデーション</text>
+      <text x="82" y="116" text-anchor="middle" class="s" font-size="11">型・必須・ユニーク</text>
+
+      <rect x="156" y="74" width="124" height="54" rx="10" fill="#eaf4fc"/>
+      <text x="218" y="98" text-anchor="middle" class="chip">クエリ</text>
+      <text x="218" y="116" text-anchor="middle" class="s" font-size="11">比較演算子・並べ替え</text>
+
+      <rect x="20" y="140" width="124" height="54" rx="10" fill="#eaf4fc"/>
+      <text x="82" y="164" text-anchor="middle" class="chip">リレーション</text>
+      <text x="82" y="182" text-anchor="middle" class="s" font-size="11">FK・多対多・逆参照</text>
+
+      <rect x="156" y="140" width="124" height="54" rx="10" fill="#eaf4fc"/>
+      <text x="218" y="164" text-anchor="middle" class="chip">自動採番</text>
+      <text x="218" y="182" text-anchor="middle" class="s" font-size="11">AutoField</text>
+
+      <rect x="20" y="206" width="260" height="40" rx="10" fill="#e8f8f5"/>
+      <text x="150" y="231" text-anchor="middle" class="chip" fill="#0e6655">JSON エクスポート / インポート</text>
+
+      <rect x="20" y="262" width="260" height="46" rx="10" fill="#fef5e7" stroke="#f39c12" stroke-dasharray="5 4"/>
+      <text x="150" y="282" text-anchor="middle" class="chip" fill="#9c640c">🔒 ファイルロック</text>
+      <text x="150" y="299" text-anchor="middle" class="s" font-size="11">Windows: msvcrt ／ macOS・Linux: fcntl</text>
+    </g>
+  </g>
+
+  <path d="M612 190 H 650" stroke="#5d6d7e" stroke-width="2.5" fill="none" marker-end="url(#arr)"/>
+
+  <!-- ディスク -->
+  <g transform="translate(656 46)">
+    <rect width="220" height="290" rx="12" fill="#ffffff" stroke="#d5dbdb" filter="url(#sh)"/>
+    <text x="20" y="36" class="sans h">保存されるファイル</text>
+    <g class="mono file">
+      <rect x="16" y="56" width="188" height="38" rx="8" fill="#eaf4fc"/>
+      <text x="30" y="80">user.db</text>
+      <text x="190" y="80" text-anchor="end" class="sans s" font-size="11">データ</text>
+      <rect x="16" y="102" width="188" height="38" rx="8" fill="#fef5e7"/>
+      <text x="30" y="126">user.db.lock</text>
+      <text x="190" y="126" text-anchor="end" class="sans s" font-size="11">排他</text>
+      <rect x="16" y="148" width="188" height="38" rx="8" fill="#f4ecf7"/>
+      <text x="30" y="172">user.db.counter</text>
+      <text x="190" y="172" text-anchor="end" class="sans s" font-size="11">採番</text>
+      <rect x="16" y="214" width="188" height="38" rx="8" fill="#e8f8f5"/>
+      <text x="30" y="238">users.json</text>
+      <text x="190" y="238" text-anchor="end" class="sans s" font-size="11">JSON</text>
+    </g>
+    <line x1="16" y1="200" x2="204" y2="200" stroke="#d5dbdb" stroke-dasharray="4 4"/>
+  </g>
+</svg>

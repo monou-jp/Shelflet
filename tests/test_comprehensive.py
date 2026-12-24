@@ -29,7 +29,7 @@ class AllFields(Model):
     auto = AutoField()
     integer = IntegerField(required=True)
     floating = FloatField(default=0.0)
-    string = CharField() # max_lengthを削除してバグを回避
+    string = CharField(max_length=10)
     text = TextField()
     boolean = BooleanField()
     dt = DateTimeField()
@@ -101,7 +101,8 @@ class ComprehensiveTestSuite(unittest.TestCase):
             AllFields(integer="not an int").save()
         
         # Max length
-        # AllFields(integer=1, string="too long string").save() # Skipped due to bug
+        with self.assertRaises(ValueError):
+            AllFields(integer=1, string="too long string").save()
 
         # Date/Time ISO string parsing
         obj = AllFields(integer=1, dt="2023-01-01T12:00:00", d="2023-01-01", t="12:00:00")

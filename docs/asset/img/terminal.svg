@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 628" role="img" aria-labelledby="t">
+  <title id="t">Shelflet v1.2 の検索機能を Python 対話シェルで実行した画面</title>
+  <rect width="760" height="628" rx="12" fill="#0d1117"/>
+  <rect width="760" height="34" rx="12" fill="#161b22"/>
+  <rect y="22" width="760" height="12" fill="#161b22"/>
+  <circle cx="22" cy="17" r="6" fill="#ff5f56"/><circle cx="42" cy="17" r="6" fill="#ffbd2e"/><circle cx="62" cy="17" r="6" fill="#27c93f"/>
+  <text x="380.0" y="22" text-anchor="middle" fill="#8b949e" font-family="'Segoe UI', sans-serif" font-size="12">python — shelflet 1.2.0</text>
+  <g font-family="'Cascadia Mono', Consolas, Menlo, 'Noto Sans Mono CJK JP', 'Noto Sans JP', monospace" font-size="14" fill="#e6edf3">
+  <text x="22" y="56" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan><tspan fill="#79c0ff">from</tspan> shelflet <tspan fill="#79c0ff">import</tspan> Model, CharField, IntegerField</text>
+  <text x="22" y="78" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>Model.base_dir = <tspan fill="#7ee787">&quot;data&quot;</tspan></text>
+  <text x="22" y="100" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan><tspan fill="#79c0ff">class</tspan> Product(Model):</text>
+  <text x="22" y="122" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    name = CharField(required=<tspan fill="#79c0ff">True</tspan>)</text>
+  <text x="22" y="144" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    price = IntegerField(min_value=<tspan fill="#ffa657">0</tspan>)</text>
+  <text x="22" y="166" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    stock = IntegerField(default=<tspan fill="#ffa657">0</tspan>)</text>
+  <text x="22" y="188" xml:space="preserve"><tspan fill="#58a6ff">... </tspan></text>
+  <text x="22" y="210" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>Product.bulk_create([</text>
+  <text x="22" y="232" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    Product(name=<tspan fill="#7ee787">&quot;Pen&quot;</tspan>, price=<tspan fill="#ffa657">120</tspan>, stock=<tspan fill="#ffa657">30</tspan>),</text>
+  <text x="22" y="254" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    Product(name=<tspan fill="#7ee787">&quot;Notebook&quot;</tspan>, price=<tspan fill="#ffa657">480</tspan>, stock=<tspan fill="#ffa657">0</tspan>),</text>
+  <text x="22" y="276" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>    Product(name=<tspan fill="#7ee787">&quot;Backpack&quot;</tspan>, price=<tspan fill="#ffa657">6800</tspan>, stock=<tspan fill="#ffa657">4</tspan>),</text>
+  <text x="22" y="298" xml:space="preserve"><tspan fill="#58a6ff">... </tspan>]);</text>
+  <text x="22" y="320" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan><tspan fill="#8b949e"># 比較演算子で検索</tspan></text>
+  <text x="22" y="342" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>[p.name <tspan fill="#79c0ff">for</tspan> p <tspan fill="#79c0ff">in</tspan> Product.where(price__gte=<tspan fill="#ffa657">400</tspan>)]</text>
+  <text x="22" y="364" xml:space="preserve"><tspan fill="#e6edf3">[&#x27;Notebook&#x27;, &#x27;Backpack&#x27;]</tspan></text>
+  <text x="22" y="386" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan><tspan fill="#8b949e"># チェーン可能なクエリ</tspan></text>
+  <text x="22" y="408" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>Product.query().where(stock__gt=<tspan fill="#ffa657">0</tspan>).order_by(<tspan fill="#7ee787">&quot;-price&quot;</tspan>).values(<tspan fill="#7ee787">&quot;name&quot;</tspan>, <tspan fill="#7ee787">&quot;price&quot;</tspan>)</text>
+  <text x="22" y="430" xml:space="preserve"><tspan fill="#e6edf3">[{&#x27;name&#x27;: &#x27;Backpack&#x27;, &#x27;price&#x27;: 6800}, {&#x27;name&#x27;: &#x27;Pen&#x27;, &#x27;price&#x27;: 120}]</tspan></text>
+  <text x="22" y="452" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>Product.count(stock=<tspan fill="#ffa657">0</tspan>), Product.exists(name=<tspan fill="#7ee787">&quot;Pen&quot;</tspan>)</text>
+  <text x="22" y="474" xml:space="preserve"><tspan fill="#e6edf3">(1, True)</tspan></text>
+  <text x="22" y="496" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan>Product(name=<tspan fill="#7ee787">&quot;Broken&quot;</tspan>, price=-<tspan fill="#ffa657">1</tspan>)</text>
+  <text x="22" y="518" xml:space="preserve"><tspan fill="#ff7b72">Traceback (most recent call last):</tspan></text>
+  <text x="22" y="540" xml:space="preserve"><tspan fill="#ff7b72">  ...</tspan></text>
+  <text x="22" y="562" xml:space="preserve"><tspan fill="#ff7b72">ValueError: price は 0 以上である必要があります</tspan></text>
+  <text x="22" y="584" xml:space="preserve"><tspan fill="#58a6ff">&gt;&gt;&gt; </tspan></text>
+  </g>
+</svg>

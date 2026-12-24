@@ -1,290 +1,905 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shelflet - 超軽量 Python ORM システム</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <title>Shelflet - 超軽量 Python ORM</title>
+    <meta name="description" content="Shelflet は Python 標準ライブラリ shelve をベースにした、設定ゼロ・依存ゼロの超軽量 ORM。CGI・CLI・プロトタイプに最適。比較演算子による検索、プロセス間の排他制御、リレーション、自動採番、JSON 入出力に対応。">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Shelflet - 超軽量 Python ORM">
+    <meta property="og:description" content="SQLite不要。Python標準ライブラリだけで動く、設定ゼロの軽量ORM。v1.2.0 で検索・排他制御・新フィールドを強化。">
+    <meta property="og:url" content="https://monou-jp.github.io/Shelflet/">
+    <meta property="og:image" content="https://monou-jp.github.io/Shelflet/asset/img/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="asset/img/favicon.svg" type="image/svg+xml">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script>
+        // OS の設定に合わせてダークモードを適用（手動切替は localStorage に保存）
+        (function () {
+            var saved = null;
+            try { saved = localStorage.getItem('shelflet-theme'); } catch (e) {}
+            var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+        })();
+    </script>
     <style>
         :root {
-            --primary-color: #2c3e50;
-            --secondary-color: #34495e;
-            --accent-color: #3498db;
+            --sf-primary: #2c3e50;
+            --sf-secondary: #34495e;
+            --sf-accent: #3498db;
+            --sf-accent-soft: rgba(52, 152, 219, .12);
+            --sf-section-alt: #f6f8fa;
+            --sf-card-border: rgba(0, 0, 0, .08);
+        }
+        [data-bs-theme="dark"] {
+            --sf-section-alt: #161b22;
+            --sf-card-border: rgba(255, 255, 255, .1);
+            --sf-accent-soft: rgba(52, 152, 219, .2);
         }
         body {
-            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
-            color: #333;
-            line-height: 1.6;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Noto Sans JP', Meiryo, sans-serif;
+            line-height: 1.75;
         }
+        [data-bs-theme="dark"] body { background: #0d1117; }
+        section { scroll-margin-top: 64px; }
         .hero {
-            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
-            color: white;
-            padding: 100px 0;
-            text-align: center;
+            background:
+                radial-gradient(circle at 85% 20%, rgba(52, 152, 219, .35), transparent 45%),
+                linear-gradient(135deg, var(--sf-primary) 0%, #1f2d3a 100%);
+            color: #fff;
+            padding: 88px 0 72px;
         }
-        .hero h1 {
-            font-size: 4rem;
-            font-weight: bold;
-            margin-bottom: 20px;
+        .hero h1 { font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 800; letter-spacing: -.02em; }
+        .hero .lead { font-size: 1.3rem; opacity: .92; }
+        .hero .badge-new { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); color: #fff; font-weight: 500; }
+        .hero .badge-new .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2ecc71; margin-right: 6px; }
+        .install-box {
+            display: flex; align-items: center; gap: 12px; width: fit-content;
+            background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.15);
+            border-radius: 10px; padding: 10px 14px; font-family: 'Cascadia Mono', Consolas, Menlo, monospace; font-size: .9rem;
+            max-width: 100%; white-space: nowrap;
         }
-        .hero p {
-            font-size: 1.5rem;
-            opacity: 0.9;
-        }
-        .section-title {
-            text-align: center;
-            margin-bottom: 50px;
-            position: relative;
-            padding-bottom: 15px;
-        }
-        .section-title::after {
-            content: '';
-            position: absolute;
-            bottom: 0;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 50px;
-            height: 3px;
-            background-color: var(--accent-color);
-        }
+        .hero .badge-new { white-space: normal; line-height: 1.5; }
+        @media (max-width: 991.98px) { .install-box { margin-left: auto; margin-right: auto; } }
+        .install-box button { color: #fff; }
+        .section-title { text-align: center; margin-bottom: 12px; font-weight: 700; }
+        .section-sub { text-align: center; color: var(--bs-secondary-color); margin-bottom: 48px; }
+        .section-alt { background: var(--sf-section-alt); }
         .feature-icon {
-            font-size: 3rem;
-            color: var(--accent-color);
-            margin-bottom: 20px;
+            width: 56px; height: 56px; border-radius: 14px;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 1.6rem; color: var(--sf-accent); background: var(--sf-accent-soft); margin-bottom: 16px;
         }
-        .screenshot-dummy {
-            background-color: #f8f9fa;
-            border: 2px dashed #dee2e6;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #adb5bd;
-            font-size: 1.2rem;
-            min-height: 300px;
-            margin-bottom: 20px;
-            border-radius: 8px;
+        .card-sf { border: 1px solid var(--sf-card-border); border-radius: 14px; height: 100%; }
+        .card-sf .card-body { padding: 1.5rem; }
+        .usecase-card .tag { font-size: .75rem; }
+        pre { margin: 0; }
+        .code-wrap pre code.hljs { padding-top: 2.1rem; }
+        pre code.hljs { border-radius: 10px; padding: 1.1rem 1.25rem; font-size: .88rem; line-height: 1.6; }
+        .code-wrap { position: relative; }
+        .copy-btn {
+            position: absolute; top: 8px; right: 8px; z-index: 2;
+            font-size: .75rem; padding: 2px 8px; opacity: .75;
         }
-        .code-block {
-            background-color: #2d3436;
-            color: #dfe6e9;
-            padding: 20px;
-            border-radius: 8px;
-            overflow-x: auto;
+        .copy-btn:hover { opacity: 1; }
+        .new-card h5 { font-weight: 700; }
+        .new-card .badge { font-weight: 500; }
+        .figure-frame { border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+        .figure-frame img { display: block; width: 100%; height: auto; }
+        .table-ref code { white-space: nowrap; }
+        .table-ref td, .table-ref th { vertical-align: top; }
+        .step-num {
+            width: 32px; height: 32px; border-radius: 50%; background: var(--sf-accent); color: #fff;
+            display: inline-flex; align-items: center; justify-content: center; font-weight: 700; margin-right: 10px; flex-shrink: 0;
         }
-        .contact-box {
-            background-color: #e3f2fd;
-            border-radius: 12px;
-            padding: 40px;
-            text-align: center;
-        }
-        footer {
-            background-color: var(--primary-color);
-            color: white;
-            padding: 40px 0;
-            margin-top: 80px;
-        }
-        .nav-link {
-            font-weight: 500;
-        }
-        .btn-primary {
-            background-color: var(--accent-color);
-            border-color: var(--accent-color);
+        .contact-box { background-color: var(--sf-accent-soft); border-radius: 16px; padding: 40px; text-align: center; }
+        footer { background-color: var(--sf-primary); color: #fff; padding: 40px 0; margin-top: 40px; }
+        .btn-primary { background-color: var(--sf-accent); border-color: var(--sf-accent); }
+        .nav-link { font-weight: 500; }
+        .accordion-button:not(.collapsed) { background: var(--sf-accent-soft); color: inherit; }
+        .changelog-list li { margin-bottom: .35rem; }
+        @media (max-width: 575.98px) {
+            .hero { padding: 64px 0 48px; }
+            .contact-box { padding: 24px; }
+            pre code.hljs { font-size: .8rem; }
         }
     </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
-        <div class="container">
-            <a class="navbar-brand" href="#">Shelflet</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item"><a class="nav-link" href="#features">特徴</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#usage">使い方</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#faq">FAQ</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#license">ライセンス</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#developer">開発元</a></li>
-                </ul>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
+    <div class="container">
+        <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="#">
+            <img src="asset/img/favicon.svg" alt="" width="26" height="26"> Shelflet
+            <span class="badge text-bg-secondary fw-normal">v1.2.0</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="メニューを開く">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto align-items-lg-center">
+                <li class="nav-item"><a class="nav-link" href="#usecases">用途</a></li>
+                <li class="nav-item"><a class="nav-link" href="#features">特徴</a></li>
+                <li class="nav-item"><a class="nav-link" href="#quickstart">使い方</a></li>
+                <li class="nav-item"><a class="nav-link" href="#whats-new">新機能</a></li>
+                <li class="nav-item"><a class="nav-link" href="#reference">リファレンス</a></li>
+                <li class="nav-item"><a class="nav-link" href="#changelog">変更履歴</a></li>
+                <li class="nav-item"><a class="nav-link" href="#faq">FAQ</a></li>
+                <li class="nav-item ms-lg-2">
+                    <button class="btn btn-sm btn-outline-light" id="themeToggle" type="button" aria-label="ダークモード切り替え">
+                        <i class="bi bi-moon-stars"></i>
+                    </button>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<header class="hero">
+    <div class="container">
+        <div class="row align-items-center g-4 g-lg-5">
+            <div class="col-lg-6 text-center text-lg-start">
+                <a href="#whats-new" class="badge badge-new rounded-pill px-3 py-2 mb-4 text-decoration-none">
+                    <span class="dot"></span>v1.2.0 リリース<span class="d-none d-sm-inline"> — 検索・排他制御・新フィールドを強化</span>
+                </a>
+                <h1>Shelflet</h1>
+                <p class="lead mb-4">SQLite 不要。Python 標準ライブラリだけで動く、<br class="d-none d-md-inline">設定ゼロの超軽量 ORM。</p>
+                <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-lg-start">
+                    <a href="https://raw.githubusercontent.com/monou-jp/Shelflet/main/shelflet.py" class="btn btn-primary btn-lg px-4" download><i class="bi bi-download me-1"></i> shelflet.py をダウンロード</a>
+                    <a href="#whats-new" class="btn btn-outline-light btn-lg px-4">新機能を見る</a>
+                    <a href="https://github.com/monou-jp/Shelflet" class="btn btn-link link-light btn-lg"><i class="bi bi-github"></i> GitHub</a>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <img src="asset/img/hero.svg" alt="本棚に User・Order・Product などのモデルが並ぶ Shelflet のイラスト" class="img-fluid d-block mx-auto" width="560" height="440">
             </div>
         </div>
-    </nav>
+    </div>
+</header>
 
-    <header class="hero">
-        <div class="container">
-            <h1>Shelflet</h1>
-            <p>SQLite不要。Python標準ライブラリで動く、究極の軽量ORM</p>
-            <div class="mt-4">
-                <a href="#usage" class="btn btn-primary btn-lg px-4 me-2">今すぐ始める</a>
-                <a href="https://github.com/monou-jp/Shelflet" class="btn btn-outline-light btn-lg px-4">GitHubで見る</a>
+<main>
+    <!-- 概要 -->
+    <section id="about" class="py-5">
+        <div class="container py-lg-4">
+            <div class="row align-items-center g-4 g-lg-5">
+                <div class="col-lg-6">
+                    <h2 class="fw-bold mb-4">設定ゼロ、シンプルに始めたい開発者のために。</h2>
+                    <p>Shelflet（シェルフレット）は、Python 組み込みの <code>shelve</code> をベースとした軽量データ管理 ORM です。</p>
+                    <p>データベースサーバーの構築や、SQL の記述すら面倒。そんな時のための「ちょうどいい」ソリューションです。モデルをクラスで定義するだけで、バリデーション・リレーション・検索・自動採番が手に入ります。</p>
+                    <ul class="list-unstyled mt-4">
+                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i><code>shelflet.py</code> 1 ファイル、外部依存ゼロ</li>
+                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Windows / macOS / Linux、Python 3.8 以降</li>
+                        <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>CGI のような複数プロセス環境でも安全</li>
+                    </ul>
+                </div>
+                <div class="col-lg-6 text-center">
+                    <img src="asset/img/ss_cmd.png" alt="Python の対話シェルで Shelflet のモデルを定義・保存・検索している画面" class="img-fluid rounded-3 shadow" loading="lazy">
+                    <p class="text-body-secondary mt-2 small">モデル定義と直感的な操作</p>
+                </div>
             </div>
         </div>
-    </header>
+    </section>
 
-    <main class="container my-5">
-        <!-- 概要 -->
-        <section id="about" class="py-5">
-            <div class="row align-items-center">
-                <div class="col-md-6">
-                    <h2 class="mb-4">設定ゼロ、シンプルに始めたい開発者のために。</h2>
-                    <p>Shelflet（シェルフレット）は、Python組み込みの <code>shelve</code> をベースとした、軽量データ管理ORMシステムです。</p>
-                    <p>データベースサーバーの構築や、SQLiteのファイル管理すら面倒。そんな時のための「ちょうどいい」ソリューションを提供します。モデル定義を書くだけで、バリデーションやリレーションが手に入ります。</p>
+    <!-- 用途 -->
+    <section id="usecases" class="py-5 section-alt">
+        <div class="container py-lg-4">
+            <h2 class="section-title">こんな用途に</h2>
+            <p class="section-sub">「データベースを用意するほどではないけれど、ファイルに書き出すだけでは心許ない」場面で活躍します。</p>
+            <div class="row g-4">
+                <div class="col-md-6 col-lg-3">
+                    <div class="card card-sf usecase-card"><div class="card-body">
+                        <div class="feature-icon"><i class="bi bi-globe2"></i></div>
+                        <h5 class="fw-bold">CGI の Web アプリ</h5>
+                        <p class="small mb-3">レンタルサーバーで動く予約フォーム、掲示板、アンケート、在庫管理など。追加インストールできない環境でもファイルを置くだけで動きます。</p>
+                        <span class="badge text-bg-light border tag">ファイルロック</span> <span class="badge text-bg-light border tag">exclusive()</span>
+                    </div></div>
                 </div>
-                <div class="col-md-6 text-center">
-                    <img src="asset/img/ss_cmd.png" alt="Shelflet Usage" class="img-fluid rounded shadow">
-                    <p class="text-muted mt-2 small">モデル定義と直感的な操作</p>
+                <div class="col-md-6 col-lg-3">
+                    <div class="card card-sf usecase-card"><div class="card-body">
+                        <div class="feature-icon"><i class="bi bi-terminal"></i></div>
+                        <h5 class="fw-bold">CLI ツール・バッチ</h5>
+                        <p class="small mb-3">スクレイピング結果の蓄積、実行履歴、タスク管理など。重複チェックはユニーク制約、増分処理は比較演算子で簡単に。</p>
+                        <span class="badge text-bg-light border tag">unique</span> <span class="badge text-bg-light border tag">bulk_create()</span>
+                    </div></div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="card card-sf usecase-card"><div class="card-body">
+                        <div class="feature-icon"><i class="bi bi-lightning"></i></div>
+                        <h5 class="fw-bold">プロトタイプ・社内ツール</h5>
+                        <p class="small mb-3">まずは動くものを素早く。データは JSON でエクスポートできるので、本格的な DB への移行もスムーズです。</p>
+                        <span class="badge text-bg-light border tag">JSON 入出力</span> <span class="badge text-bg-light border tag">JSONField</span>
+                    </div></div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="card card-sf usecase-card"><div class="card-body">
+                        <div class="feature-icon"><i class="bi bi-cpu"></i></div>
+                        <h5 class="fw-bold">IoT・学習用途</h5>
+                        <p class="small mb-3">Raspberry Pi でのセンサーログ保存や、授業・研修での ORM の学習教材に。コードが 1 ファイルなので中身も読めます。</p>
+                        <span class="badge text-bg-light border tag">DateTimeField</span> <span class="badge text-bg-light border tag">標準ライブラリのみ</span>
+                    </div></div>
                 </div>
             </div>
-        </section>
+            <div class="alert alert-secondary mt-4 mb-0 small">
+                <i class="bi bi-info-circle me-1"></i>
+                <strong>向いていない用途:</strong> 数十万件を超える大規模データ、高頻度の同時書き込み、ロールバック可能なトランザクションが必要なシステム。これらには SQLite や PostgreSQL をおすすめします。
+            </div>
+        </div>
+    </section>
 
-        <!-- 特徴 -->
-        <section id="features" class="py-5">
+    <!-- 特徴 -->
+    <section id="features" class="py-5">
+        <div class="container py-lg-4">
             <h2 class="section-title">主な特徴</h2>
-            <div class="row text-center">
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-box-seam feature-icon"></i>
-                    <h4>外部DB不要</h4>
-                    <p>Python標準ライブラリのみで動作。インストールの手間なく、即座にプロジェクトに導入できます。</p>
-                </div>
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-shield-check feature-icon"></i>
-                    <h4>強力なバリデーション</h4>
-                    <p>モデル定義に基づき、データの型や必須チェックを自動で行います。不正なデータの混入を防ぎます。</p>
-                </div>
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-diagram-3 feature-icon"></i>
-                    <h4>リレーション対応</h4>
-                    <p>多対1（ForeignKey）や多対多（ManyToManyField）をサポート。複雑なデータ構造も直感的に扱えます。</p>
-                </div>
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-lightning-charge feature-icon"></i>
-                    <h4>マルチプロセス安全</h4>
-                    <p>ファイルロック機構（msvcrt/fcntl）により、CGI環境などの複数プロセスからの同時アクセスにも対応。</p>
-                </div>
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-filetype-json feature-icon"></i>
-                    <h4>入出力の柔軟性</h4>
-                    <p>JSON形式でのインポート・エクスポートに標準対応。他システムとの連携やバックアップも簡単です。</p>
-                </div>
-                <div class="col-md-4 mb-4">
-                    <i class="bi bi-search feature-icon"></i>
-                    <h4>柔軟なクエリ</h4>
-                    <p>プロパティによる等値検索に加え、ラムダ式を用いた自由度の高いフィルタリングが可能です。</p>
-                </div>
+            <p class="section-sub">小さなライブラリに、日々の開発で必要な機能をひと通り。</p>
+            <div class="row g-4">
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-box-seam"></i></div>
+                    <h5 class="fw-bold">外部 DB 不要</h5>
+                    <p class="mb-0">Python 標準ライブラリのみで動作。サーバーの構築もドライバのインストールも要りません。</p>
+                </div></div></div>
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-shield-check"></i></div>
+                    <h5 class="fw-bold">強力なバリデーション</h5>
+                    <p class="mb-0">型・必須・ユニークに加え、範囲・選択肢・独自関数・モデル単位のチェックまで。保存時に必ず検証されます。</p>
+                </div></div></div>
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-diagram-3"></i></div>
+                    <h5 class="fw-bold">リレーション</h5>
+                    <p class="mb-0">多対 1・多対多・自己参照・逆参照。削除時の動作（cascade / set_null / protect）も選べます。</p>
+                </div></div></div>
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-search"></i></div>
+                    <h5 class="fw-bold">柔軟な検索</h5>
+                    <p class="mb-0"><code>age__gte=20</code> のような比較演算子、チェーン可能なクエリ、複数キーの並べ替え、ページネーション。</p>
+                </div></div></div>
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-lock"></i></div>
+                    <h5 class="fw-bold">マルチプロセス安全</h5>
+                    <p class="mb-0">OS のファイルロックで同時書き込みや採番の重複を防止。<code>exclusive()</code> で読み込み→更新も安全です。</p>
+                </div></div></div>
+                <div class="col-md-6 col-lg-4"><div class="card card-sf"><div class="card-body">
+                    <div class="feature-icon"><i class="bi bi-filetype-json"></i></div>
+                    <h5 class="fw-bold">JSON 入出力</h5>
+                    <p class="mb-0">エクスポート・インポートに標準対応。バックアップや他システムとの連携、データ移行も簡単です。</p>
+                </div></div></div>
             </div>
-        </section>
 
-        <!-- 使い方 -->
-        <section id="usage" class="py-5 bg-light rounded px-4">
+            <h3 class="h4 fw-bold text-center mt-5 mb-4">仕組み</h3>
+            <div class="figure-frame mx-auto" style="max-width: 900px;">
+                <img src="asset/img/architecture.svg" alt="アプリのコードが Shelflet のバリデーション・クエリ・リレーション・自動採番を経由し、ファイルロックを取得してから user.db などのファイルに保存する構成図" loading="lazy" width="900" height="380">
+            </div>
+        </div>
+    </section>
+
+    <!-- クイックスタート -->
+    <section id="quickstart" class="py-5 section-alt">
+        <div class="container py-lg-4">
             <h2 class="section-title">クイックスタート</h2>
-            
-            <h5>1. インストール</h5>
-            <p>外部ライブラリは不要です。<code>shelflet.py</code>をプロジェクトにコピーしてください。</p>
+            <p class="section-sub">導入からデータの保存・検索まで、5 分で始められます。</p>
 
-            <h5>2. モデルの定義</h5>
-            <p><code>shelflet.py</code> をインポートしてモデルを定義します。</p>
-            <div class="code-block mb-4">
-                <pre><code>from shelflet import Model, CharField, IntegerField, ForeignKey
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="d-flex align-items-center mb-3"><span class="step-num">1</span><h5 class="fw-bold mb-0">導入</h5></div>
+                    <p class="mb-2"><a href="https://raw.githubusercontent.com/monou-jp/Shelflet/main/shelflet.py" download><code>shelflet.py</code></a> をダウンロードし、プロジェクトのフォルダ（インポートするスクリプトと同じ場所）に置くだけです。インストール作業や追加ライブラリは不要です。</p>
+                    <div class="code-wrap mb-2">
+<pre><code class="language-plaintext">my_app/
+├── shelflet.py   ← ここに置く
+└── app.py        ← from shelflet import Model, ...</code></pre>
+                    </div>
+
+                    <div class="d-flex align-items-center mb-3 mt-4"><span class="step-num">2</span><h5 class="fw-bold mb-0">モデルを定義する</h5></div>
+                    <div class="code-wrap">
+<pre><code class="language-python">from shelflet import (Model, CharField, IntegerField,
+                      EmailField, ForeignKey, DateTimeField)
+
+Model.base_dir = "data"  # 保存先ディレクトリ（自動作成）
 
 class Author(Model):
-    name = CharField(required=True)
-    age = IntegerField()
+    name = CharField(required=True, max_length=50)
+    email = EmailField(unique=True)
+    age = IntegerField(min_value=0)
+    # db_file を省略すると "author.db" に保存
 
 class Book(Model):
     title = CharField(required=True)
-    author = ForeignKey(Author, backref='books')
+    author = ForeignKey(Author, backref="books",
+                        on_delete="cascade")
+    created_at = DateTimeField(auto_now_add=True)</code></pre>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="d-flex align-items-center mb-3"><span class="step-num">3</span><h5 class="fw-bold mb-0">保存・取得・更新・削除</h5></div>
+                    <div class="code-wrap">
+<pre><code class="language-python">author = Author.create(name="門王", age=30,
+                       email="info@example.com")
+Book.create(title="Shelflet入門", author=author)
 
-# データの保存
-author = Author(name="門王", age=30)
-author.save()
+author.age = 31
+author.save()                      # 保存時に再検証される
 
-            book = Book(title="Shelflet入門", author=author)
-            book.save()</code></pre>
-            </div>
-
-            <h5 class="mt-4">3. 高度な検索と連携</h5>
-            <p>複雑な条件でのフィルタリングや、JSON形式でのデータ移行も標準機能でサポートしています。</p>
-            <div class="code-block">
-                <pre><code># ラムダ式によるフィルタリング
-adult_authors = Author.filter(lambda a: a.age >= 20)
-
-# 関連データの取得 (逆参照)
-for book in author.books():
+for book in author.books():        # 逆参照
     print(book.title)
 
-# JSONへのエクスポート
-Author.export_json("authors_backup.json")</code></pre>
-            </div>
-        </section>
+author.delete()                    # 関連する Book も削除（cascade）</code></pre>
+                    </div>
 
-        <!-- ライセンス -->
-        <section id="faq" class="py-5">
+                    <div class="d-flex align-items-center mb-3 mt-4"><span class="step-num">4</span><h5 class="fw-bold mb-0">検索する</h5></div>
+                    <div class="code-wrap">
+<pre><code class="language-python">Author.where(age__gte=20)                  # 比較演算子
+Author.get(email="info@example.com")       # 1 件（無ければ None）
+Author.filter(lambda a: a.name.endswith("王"))  # 関数
+
+(Book.query()
+     .where(title__icontains="python")
+     .order_by("-created_at")
+     .limit(10)
+     .all())
+
+Author.export_json("authors_backup.json")  # バックアップ</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 新機能 -->
+    <section id="whats-new" class="py-5">
+        <div class="container py-lg-4">
+            <h2 class="section-title">v1.2.0 の新機能</h2>
+            <p class="section-sub">検索・データ整合性・マルチプロセス対応を中心に大きく強化しました。既存の API はそのまま使えます。</p>
+
+            <div class="row g-4 align-items-center mb-5">
+                <div class="col-lg-7">
+                    <div class="figure-frame">
+                        <img src="asset/img/terminal.svg" alt="Python の対話シェルで bulk_create、比較演算子による検索、チェーン可能なクエリ、count と exists、バリデーションエラーを実行した画面" loading="lazy" width="760" height="628">
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <h4 class="fw-bold">SQL を書かずに、思った通りに検索</h4>
+                    <p>フィールド名に <code>__gte</code> や <code>__icontains</code> を付けるだけで比較検索ができます。条件・並べ替え・件数制限は <code>query()</code> でつなげて書けます。</p>
+                    <p>画面は実際に Shelflet v1.2.0 を実行した結果です。不正な値は保存前にエラーになるので、データが壊れません。</p>
+                    <a href="#reference" class="btn btn-outline-primary">演算子の一覧を見る</a>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-primary mb-2">検索</span>
+                        <h5>比較演算子とチェーン可能なクエリ</h5>
+                        <p class="small">14 種類の演算子と、<code>where / exclude / filter / order_by / limit / offset</code> の組み合わせ。結果は <code>all / first / get / count / exists / values</code> で取り出せます。</p>
+                        <div class="code-wrap">
+<pre><code class="language-python">User.where(age__gte=20, name__startswith="A")
+User.where(status__in=["active", "trial"])
+User.where(deleted_at__isnull=True)
+# 日付は ISO 形式の文字列でも比較できる
+Order.where(ordered_on__gte="2026-01-01")
+
+(User.query()
+     .where(age__gte=20)
+     .exclude(status="banned")
+     .order_by("rank", "-age")  # 複数キー
+     .values("name", "age"))</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-success mb-2">マルチプロセス</span>
+                        <h5>exclusive() で安全な「読み込み → 更新」</h5>
+                        <p class="small">CGI のように同時に複数のプロセスが動く環境でも、在庫の減算やカウンターの加算を取りこぼしなく行えます。<code>get_or_create()</code> も内部で排他されます。</p>
+                        <div class="code-wrap">
+<pre><code class="language-python">with Product.exclusive():
+    item = Product.get(code="A-1")
+    item.stock -= 1
+    item.save()
+
+# 無ければ作成（重複作成されない）
+user, created = User.get_or_create(
+    email="a@example.com", defaults={"name": "A"})</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-warning mb-2">フィールド</span>
+                        <h5>新フィールドと検証オプション</h5>
+                        <p class="small"><code>JSONField</code>・<code>EmailField</code> を追加。全フィールドで <code>choices</code> と <code>validators</code> が使え、数値は範囲、日時は自動設定に対応しました。</p>
+                        <div class="code-wrap">
+<pre><code class="language-python">class Product(Model):
+    code = CharField(validators=[str.isupper])
+    price = FloatField(min_value=0)   # int も OK
+    status = CharField(choices=["draft", "published"])
+    specs = JSONField(default=dict)   # dict / list
+    contact = EmailField()
+    created_at = DateTimeField(auto_now_add=True)
+    updated_at = DateTimeField(auto_now=True)
+
+    # モデル全体のチェック
+    def clean(self):
+        if self.status == "published" and not self.price:
+            raise ValueError("公開には価格が必要です")</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-info mb-2">リレーション</span>
+                        <h5>削除時の動作・自己参照・継承</h5>
+                        <p class="small"><code>on_delete</code> に <code>"set_null"</code> と <code>"protect"</code> を追加。<code>"self"</code> やクラス名の文字列で参照でき、抽象モデルで共通フィールドを継承できます。</p>
+                        <div class="code-wrap">
+<pre><code class="language-python"># DB を持たない共通モデル
+class Timestamped(Model):
+    __abstract__ = True
+    created_at = DateTimeField(auto_now_add=True)
+
+class Category(Timestamped):
+    name = CharField()
+    parent = ForeignKey("self", backref="children",
+                        on_delete="cascade")
+
+class Item(Timestamped):
+    category = ForeignKey(Category, on_delete="protect")
+
+# Item が参照中なら ProtectedError
+category.delete()</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-secondary mb-2">便利メソッド</span>
+                        <h5>件数・存在確認・一括処理</h5>
+                        <div class="code-wrap">
+<pre><code class="language-python">User.count(), User.count(age__lt=20)
+User.exists(email="a@example.com")
+User.first(order_by="-created_at")
+User.create(name="Bob")
+
+# 一括保存（1 回のファイルオープンで高速）
+User.bulk_create([User(name=n) for n in names])
+# 一括更新・一括削除
+User.query().where(age__lt=18).update(age=18)
+User.query().where(status="spam").delete()
+# DB の最新状態を再読み込み
+user.refresh()</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card card-sf new-card"><div class="card-body">
+                        <span class="badge text-bg-dark mb-2">データ移行</span>
+                        <h5>より安全な JSON インポート</h5>
+                        <p class="small">インポートは全件を検証してからまとめて保存します。<code>clear=True</code> で既存データを置き換えられ、戻り値で件数がわかります。リレーションはインポート順に関係なく復元されます。</p>
+                        <div class="code-wrap">
+<pre><code class="language-python">Product.export_json("products.json")
+
+count = Product.import_json("products.json", clear=True)
+print(f"{count} 件を復元しました")</code></pre>
+                        </div>
+                    </div></div>
+                </div>
+            </div>
+
+            <div class="card card-sf mt-4 border-primary-subtle"><div class="card-body">
+                <h5 class="fw-bold"><i class="bi bi-bug me-2"></i>主な不具合修正</h5>
+                <div class="row small">
+                    <div class="col-md-6">
+                        <ul class="mb-0">
+                            <li><code>db_file</code> 未指定のモデル同士でデータが混ざる問題</li>
+                            <li>ロック待ちの再試行時にエラーになる問題（Windows の約 10 秒制限も解消）</li>
+                            <li>生成後に代入した値が保存時に検証されない問題</li>
+                            <li><code>max_length</code> 指定時に未入力でエラーになる問題</li>
+                            <li><code>FloatField</code> に整数を渡せない問題</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <ul class="mb-0">
+                            <li>ISO 形式の日付文字列が文字列のまま保持される問題</li>
+                            <li><code>clear_database()</code> 後もキャッシュに古いデータが残る問題</li>
+                            <li>並べ替え対象に <code>None</code> があるとエラーになる問題</li>
+                            <li>参照先が削除済みのデータを読み込めない問題</li>
+                            <li>ほか多数（<a href="#changelog">変更履歴</a>を参照）</li>
+                        </ul>
+                    </div>
+                </div>
+            </div></div>
+        </div>
+    </section>
+
+    <!-- アップグレード -->
+    <section id="upgrade" class="py-5 section-alt">
+        <div class="container py-lg-4">
+            <h2 class="section-title">v1.1 からのアップグレード</h2>
+            <p class="section-sub"><code>shelflet.py</code> を差し替えるだけで動きます。ただし次の 3 点の挙動が変わっています。</p>
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="card card-sf"><div class="card-body">
+                        <h5 class="fw-bold"><i class="bi bi-1-circle me-2 text-primary"></i>保存先の既定値</h5>
+                        <p class="small"><code>db_file</code> を省略したモデルの保存先が <code>data.db</code> から <code>&lt;クラス名の小文字&gt;.db</code> に変わりました。既存の <code>data.db</code> があると警告が出ます。引き続き使う場合は明示してください。</p>
+<pre><code class="language-python">class Memo(Model):
+    db_file = "data.db"  # 従来どおり</code></pre>
+                    </div></div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card card-sf"><div class="card-body">
+                        <h5 class="fw-bold"><i class="bi bi-2-circle me-2 text-primary"></i>AutoField の採番</h5>
+                        <p class="small mb-0">全モデル共通だったカウンターが、<strong>モデル・フィールドごと</strong>になりました（<code>&lt;db_file&gt;.counter</code>）。初回は既存データの最大値から続きを採番するので重複は起きません。古い <code>autofield_counter.dat</code> は削除して構いません。</p>
+                    </div></div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card card-sf"><div class="card-body">
+                        <h5 class="fw-bold"><i class="bi bi-3-circle me-2 text-primary"></i>存在しない名前はエラー</h5>
+                        <p class="small mb-0">コンストラクタ・<code>where()</code>・<code>order_by</code> に存在しないフィールド名を渡すと、黙って無視せずに <code>TypeError</code> / <code>FieldError</code> になります。タイプミスによるデータの取りこぼしを防ぎます。</p>
+                    </div></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- リファレンス -->
+    <section id="reference" class="py-5">
+        <div class="container py-lg-4">
+            <h2 class="section-title">リファレンス</h2>
+            <p class="section-sub">フィールド・検索演算子・メソッド・例外の一覧です。</p>
+
+            <ul class="nav nav-pills justify-content-center mb-4 flex-wrap" role="tablist">
+                <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#ref-fields" type="button" role="tab">フィールド</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#ref-lookups" type="button" role="tab">検索演算子</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#ref-methods" type="button" role="tab">メソッド</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#ref-errors" type="button" role="tab">例外・設定</button></li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="ref-fields" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-ref align-middle">
+                            <thead><tr><th>フィールド</th><th>保存する値</th><th>主なオプション</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>CharField</code> / <code>TextField</code></td><td>文字列</td><td><code>max_length</code>, <code>min_length</code></td></tr>
+                                <tr><td><code>EmailField</code> <span class="badge text-bg-primary">NEW</span></td><td>メールアドレス（形式チェック付き）</td><td><code>max_length</code>（既定 254）</td></tr>
+                                <tr><td><code>IntegerField</code></td><td>整数（bool は不可）</td><td><code>min_value</code>, <code>max_value</code> <span class="badge text-bg-primary">NEW</span></td></tr>
+                                <tr><td><code>FloatField</code></td><td>浮動小数点数（int も可）</td><td><code>min_value</code>, <code>max_value</code> <span class="badge text-bg-primary">NEW</span></td></tr>
+                                <tr><td><code>BooleanField</code></td><td>True / False</td><td></td></tr>
+                                <tr><td><code>DateTimeField</code></td><td>datetime（ISO 文字列も可）</td><td><code>min_value</code>, <code>max_value</code>, <code>auto_now</code>, <code>auto_now_add</code> <span class="badge text-bg-primary">NEW</span></td></tr>
+                                <tr><td><code>DateField</code> / <code>TimeField</code></td><td>date / time（ISO 文字列も可）</td><td><code>min_value</code>, <code>max_value</code></td></tr>
+                                <tr><td><code>JSONField</code> <span class="badge text-bg-primary">NEW</span></td><td>dict / list など JSON 互換の値</td><td><code>default=dict</code> のように関数で指定</td></tr>
+                                <tr><td><code>AutoField</code></td><td>自動採番（モデルごとに 1, 2, 3...）</td><td>主キーとして <code>id = AutoField()</code> も可</td></tr>
+                                <tr><td><code>ForeignKey</code></td><td>多対 1 の参照（遅延ロード）</td><td><code>backref</code>, <code>on_delete</code>, <code>null</code>, <code>"self"</code> / クラス名の文字列 <span class="badge text-bg-primary">NEW</span></td></tr>
+                                <tr><td><code>ManyToManyField</code></td><td>多対多の参照（リスト）</td><td><code>backref</code></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="small mb-1"><strong>全フィールド共通:</strong> <code>required</code>, <code>default</code>（関数も可）, <code>unique</code>, <code>choices</code> <span class="badge text-bg-primary">NEW</span>, <code>validators</code> <span class="badge text-bg-primary">NEW</span>, <code>help_text</code></p>
+                    <p class="small mb-0"><strong>on_delete:</strong> <code>"cascade"</code>（一緒に削除）/ <code>"set_null"</code>（参照を None に）/ <code>"protect"</code>（削除を拒否）/ <code>None</code>（何もしない・既定）</p>
+                </div>
+
+                <div class="tab-pane fade" id="ref-lookups" role="tabpanel">
+                    <p class="small">書式: <code>フィールド名__演算子=値</code>。<code>where()</code>, <code>exclude()</code>, <code>get()</code>, <code>first()</code>, <code>count()</code>, <code>exists()</code>, <code>query().where()</code> で使えます。</p>
+                    <div class="table-responsive">
+                        <table class="table table-ref">
+                            <thead><tr><th>演算子</th><th>意味</th><th>例</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>exact</code>（省略可）</td><td>等しい</td><td><code>where(name="Alice")</code></td></tr>
+                                <tr><td><code>ne</code></td><td>等しくない</td><td><code>where(status__ne="done")</code></td></tr>
+                                <tr><td><code>gt</code> / <code>gte</code></td><td>より大きい / 以上</td><td><code>where(age__gte=20)</code></td></tr>
+                                <tr><td><code>lt</code> / <code>lte</code></td><td>より小さい / 以下</td><td><code>where(price__lt=1000)</code></td></tr>
+                                <tr><td><code>in</code> / <code>not_in</code></td><td>いずれかに一致する / しない</td><td><code>where(rank__in=["gold", "silver"])</code></td></tr>
+                                <tr><td><code>contains</code> / <code>icontains</code></td><td>含む（i: 大文字小文字を区別しない）</td><td><code>where(title__icontains="python")</code></td></tr>
+                                <tr><td><code>startswith</code> / <code>endswith</code></td><td>前方 / 後方一致</td><td><code>where(code__startswith="A-")</code></td></tr>
+                                <tr><td><code>isnull</code></td><td>None かどうか</td><td><code>where(deleted_at__isnull=True)</code></td></tr>
+                                <tr><td><code>regex</code></td><td>正規表現に一致</td><td><code>where(zip__regex=r"^\d{3}-\d{4}$")</code></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="small mb-0"><code>ForeignKey</code> はオブジェクトでも ID でも検索でき（<code>where(user=alice)</code> / <code>where(user=alice.id)</code>）、<code>ManyToManyField</code> は <code>contains</code> / <code>in</code> / <code>isnull</code> が使えます。日付・時刻フィールドは ISO 形式の文字列と比較できます。</p>
+                </div>
+
+                <div class="tab-pane fade" id="ref-methods" role="tabpanel">
+                    <div class="row g-4">
+                        <div class="col-lg-6">
+                            <h6 class="fw-bold">クラスメソッド</h6>
+                            <table class="table table-sm table-ref small">
+                                <tbody>
+                                    <tr><td><code>create(**kw)</code></td><td>作成して保存</td></tr>
+                                    <tr><td><code>bulk_create(objs)</code> <span class="badge text-bg-primary">NEW</span></td><td>まとめて保存（1 回のファイルオープン）</td></tr>
+                                    <tr><td><code>get_or_create(defaults=None, **kw)</code> <span class="badge text-bg-primary">NEW</span></td><td>取得、無ければ作成 → <code>(obj, created)</code></td></tr>
+                                    <tr><td><code>all(order_by=, limit=, offset=)</code></td><td>全件（並べ替え・ページネーション）</td></tr>
+                                    <tr><td><code>where(**cond)</code> / <code>exclude(**cond)</code></td><td>条件に一致する / しないもの</td></tr>
+                                    <tr><td><code>filter(fn)</code></td><td>関数で絞り込み</td></tr>
+                                    <tr><td><code>get(**cond)</code> <span class="badge text-bg-primary">NEW</span></td><td>1 件（無ければ None、複数なら例外）</td></tr>
+                                    <tr><td><code>first(order_by=, **cond)</code> <span class="badge text-bg-primary">NEW</span></td><td>最初の 1 件</td></tr>
+                                    <tr><td><code>count(**cond)</code> / <code>exists(**cond)</code> <span class="badge text-bg-primary">NEW</span></td><td>件数 / 存在確認</td></tr>
+                                    <tr><td><code>get_by_id(id)</code></td><td>ID で取得</td></tr>
+                                    <tr><td><code>query()</code> <span class="badge text-bg-primary">NEW</span></td><td>チェーン可能なクエリを開始</td></tr>
+                                    <tr><td><code>exclusive()</code> <span class="badge text-bg-primary">NEW</span></td><td>ブロック中この DB を排他ロック</td></tr>
+                                    <tr><td><code>open(index=True)</code></td><td>全データをメモリにキャッシュ</td></tr>
+                                    <tr><td><code>export_json(path)</code> / <code>import_json(path, clear=False)</code></td><td>JSON 入出力</td></tr>
+                                    <tr><td><code>clear_database()</code></td><td>DB ファイルを削除</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="col-lg-6">
+                            <h6 class="fw-bold">インスタンスメソッド</h6>
+                            <table class="table table-sm table-ref small">
+                                <tbody>
+                                    <tr><td><code>save()</code></td><td>検証して保存（<code>self</code> を返す）</td></tr>
+                                    <tr><td><code>delete()</code></td><td>削除（<code>on_delete</code> に従う）</td></tr>
+                                    <tr><td><code>refresh()</code> <span class="badge text-bg-primary">NEW</span></td><td>DB の最新状態で上書き</td></tr>
+                                    <tr><td><code>full_clean()</code> / <code>clean()</code> <span class="badge text-bg-primary">NEW</span></td><td>全体の検証 / 独自検証のフック</td></tr>
+                                    <tr><td><code>to_dict()</code></td><td>JSON 互換の辞書に変換</td></tr>
+                                </tbody>
+                            </table>
+                            <h6 class="fw-bold mt-4">Query（<code>Model.query()</code>）</h6>
+                            <table class="table table-sm table-ref small">
+                                <tbody>
+                                    <tr><td>条件</td><td><code>where</code>, <code>exclude</code>, <code>filter</code></td></tr>
+                                    <tr><td>順序・範囲</td><td><code>order_by(*keys)</code>, <code>limit(n)</code>, <code>offset(n)</code></td></tr>
+                                    <tr><td>取得</td><td><code>all</code>, <code>first</code>, <code>get</code>, <code>count</code>, <code>exists</code>, <code>values(*fields)</code>, <code>for</code> 文、スライス</td></tr>
+                                    <tr><td>一括処理</td><td><code>update(**values)</code>, <code>delete()</code></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="ref-errors" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-ref small">
+                            <thead><tr><th>例外</th><th>発生する場面</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>ValueError</code></td><td>必須・範囲・選択肢・ユニーク制約などの検証エラー</td></tr>
+                                <tr><td><code>TypeError</code></td><td>型が不正、存在しないフィールドを指定</td></tr>
+                                <tr><td><code>FieldError</code> <span class="badge text-bg-primary">NEW</span></td><td>検索・並べ替えで存在しないフィールドや使えない演算子を指定（<code>ValueError</code> のサブクラス）</td></tr>
+                                <tr><td><code>ProtectedError</code> <span class="badge text-bg-primary">NEW</span></td><td><code>on_delete="protect"</code> の参照元があるため削除できない</td></tr>
+                                <tr><td><code>MultipleObjectsReturned</code> <span class="badge text-bg-primary">NEW</span></td><td><code>get()</code> で複数件が一致</td></tr>
+                                <tr><td><code>DoesNotExist</code> <span class="badge text-bg-primary">NEW</span></td><td><code>refresh()</code> 時に DB から削除されていた</td></tr>
+                                <tr><td><code>LockTimeoutError</code> <span class="badge text-bg-primary">NEW</span></td><td>ファイルロックを <code>LOCK_TIMEOUT</code> 秒以内に取得できない</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="small mb-0">すべての独自例外は <code>ShelfletError</code> を継承しています。設定: <code>Model.base_dir</code>（保存先ディレクトリ）、<code>shelflet.LOCK_TIMEOUT</code>（ロック待ちの上限秒数、既定 30、<code>None</code> で無制限）。</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 並行アクセスとセキュリティ -->
+    <section id="concurrency" class="py-5 section-alt">
+        <div class="container py-lg-4">
+            <h2 class="section-title">並行アクセスとセキュリティ</h2>
+            <p class="section-sub">複数のプロセスから同時に使っても、データは 1 プロセスずつ順番に読み書きされます。</p>
+            <div class="figure-frame mx-auto mb-5" style="max-width: 900px;">
+                <img src="asset/img/concurrency.svg" alt="CGI の 3 つのプロセスのうちロックを持つ 1 つだけがデータベースを読み書きし、残りは順番を待つ様子を表した図" loading="lazy" width="900" height="340">
+            </div>
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <h5 class="fw-bold"><i class="bi bi-lock me-2"></i>排他制御の仕様</h5>
+                    <ul class="small">
+                        <li>読み書きのたびに <code>&lt;db_file&gt;.lock</code> を OS のファイルロック（Windows: <code>msvcrt</code>、macOS / Linux: <code>fcntl</code>）で排他します。</li>
+                        <li>同じプロセス内のスレッド間でも排他されます。</li>
+                        <li><code>AutoField</code> の採番もロックで保護され、プロセスを跨いでも重複しません。</li>
+                        <li>「読み込み → 変更 → 保存」をひとまとまりで行う場合は <code>exclusive()</code> を使ってください。</li>
+                        <li><code>open(index=True)</code> のキャッシュ中は他プロセスの変更が反映されません。常駐プロセスでは必要に応じて再度 <code>open(index=True)</code> を呼んでください。</li>
+                    </ul>
+                </div>
+                <div class="col-lg-6">
+                    <h5 class="fw-bold"><i class="bi bi-shield-exclamation me-2"></i>セキュリティ上の注意</h5>
+                    <div class="alert alert-warning small">
+                        <code>shelve</code> は内部で <code>pickle</code> を使用します。<strong>信頼できない第三者から受け取ったデータベースファイルは開かないでください</strong>（任意のコードが実行される恐れがあります）。データの受け渡しには <code>export_json</code> / <code>import_json</code> を使用してください。
+                    </div>
+                    <ul class="small mb-0">
+                        <li>CGI で使う場合、データベースファイルは Web から直接アクセスできない場所（公開ディレクトリの外）に置いてください。</li>
+                        <li>ユーザー入力はモデルのバリデーション（型・<code>max_length</code>・<code>choices</code>・<code>validators</code>）で検証してから保存できます。HTML に出力する際のエスケープはアプリ側で行ってください。</li>
+                        <li><code>import_json</code> は全件を検証してから保存するため、不正なデータで途中まで書き込まれることはありません。</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 変更履歴 -->
+    <section id="changelog" class="py-5">
+        <div class="container py-lg-4" style="max-width: 960px;">
+            <h2 class="section-title">変更履歴</h2>
+            <p class="section-sub">詳細は <a href="https://github.com/monou-jp/Shelflet/blob/main/CHANGELOG.md">CHANGELOG.md</a> をご覧ください。</p>
+            <div class="accordion" id="changelogAcc">
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#cl120" aria-expanded="true">
+                            <strong>v1.2.0</strong><span class="text-body-secondary ms-2">2026-12-23</span><span class="badge text-bg-primary ms-2">最新</span>
+                        </button>
+                    </h3>
+                    <div id="cl120" class="accordion-collapse collapse show" data-bs-parent="#changelogAcc">
+                        <div class="accordion-body small">
+                            <h6 class="fw-bold">追加</h6>
+                            <ul class="changelog-list">
+                                <li>比較演算子による検索（<code>age__gte=20</code> など 14 種類）とチェーン可能なクエリ <code>Model.query()</code></li>
+                                <li><code>get</code> / <code>first</code> / <code>count</code> / <code>exists</code> / <code>exclude</code> / <code>create</code> / <code>get_or_create</code> / <code>bulk_create</code> / <code>refresh</code></li>
+                                <li>プロセス間で安全に読み込み→更新できる <code>Model.exclusive()</code></li>
+                                <li><code>JSONField</code> / <code>EmailField</code>、<code>choices</code> / <code>validators</code> / <code>min_value</code> / <code>max_value</code> / <code>min_length</code> / <code>auto_now</code> / <code>auto_now_add</code>、関数による <code>default</code></li>
+                                <li><code>on_delete="set_null"</code> / <code>"protect"</code>、<code>ForeignKey("self")</code> と文字列による参照、モデル継承と <code>__abstract__</code>、<code>Model.clean()</code></li>
+                                <li>独自例外クラス、<code>LOCK_TIMEOUT</code>、<code>import_json(clear=True)</code>、GitHub Actions による 3 OS でのテスト</li>
+                            </ul>
+                            <h6 class="fw-bold">変更</h6>
+                            <ul class="changelog-list">
+                                <li><code>db_file</code> 未指定時の保存先を <code>&lt;クラス名の小文字&gt;.db</code> に変更</li>
+                                <li><code>AutoField</code> の採番をモデル・フィールドごとに独立</li>
+                                <li>リレーションの遅延ロード化、キャッシュの安全化、ID による等価比較、<code>save()</code> が <code>self</code> を返すように</li>
+                                <li>存在しないフィールド名を指定した場合にエラーを送出</li>
+                            </ul>
+                            <h6 class="fw-bold">修正</h6>
+                            <ul class="changelog-list mb-0">
+                                <li><code>time</code> モジュールの上書きによりロック再試行時に失敗する不具合、Windows のロック待ち約 10 秒制限</li>
+                                <li>モデル間でデータが混ざる、保存時に再検証されない、<code>max_length</code> / <code>FloatField</code> / 日付文字列 / <code>None</code> の並べ替え / 削除済み参照 / キャッシュ / ユニーク制約まわりの不具合 ほか</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#cl111">
+                            <strong>v1.1.1</strong><span class="text-body-secondary ms-2">2026-01-27</span>
+                        </button>
+                    </h3>
+                    <div id="cl111" class="accordion-collapse collapse" data-bs-parent="#changelogAcc">
+                        <div class="accordion-body small"><ul class="mb-0"><li>LICENSE（BSD 3-Clause）を追加</li><li>README とドキュメントページを更新</li></ul></div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#cl110">
+                            <strong>v1.1.0</strong><span class="text-body-secondary ms-2">2026-01-27</span>
+                        </button>
+                    </h3>
+                    <div id="cl110" class="accordion-collapse collapse" data-bs-parent="#changelogAcc">
+                        <div class="accordion-body small"><ul class="mb-0"><li>マルチプロセス / CGI 対応（ファイルロック機構の導入）</li><li><code>AutoField</code> がプロセスを跨いで安全に動作するよう修正</li><li>日付型・数値型のバリデーションを強化</li><li>ドキュメントページを追加</li></ul></div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#cl100">
+                            <strong>v1.0.0</strong><span class="text-body-secondary ms-2">2025-05-22</span>
+                        </button>
+                    </h3>
+                    <div id="cl100" class="accordion-collapse collapse" data-bs-parent="#changelogAcc">
+                        <div class="accordion-body small"><ul class="mb-0"><li>初版リリース。モデル定義、バリデーション、リレーション、自動採番、JSON 入出力などの基本機能</li></ul></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="py-5 section-alt">
+        <div class="container py-lg-4">
             <h2 class="section-title">よくある質問</h2>
-            <div class="row">
-                <div class="col-md-6 mb-4">
-                    <h5>Q. SQLiteと何が違うのですか？</h5>
-                    <p>A. SQLiteは強力なRDBMSですが、ファイル管理や型定義が切り離されています。ShelfletはPythonオブジェクトとしてデータを扱い、定義と永続化を一体化させることで、より迅速なプロトタイピングを可能にします。</p>
+            <p class="section-sub">導入前によくいただく質問です。</p>
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. SQLite と何が違うのですか？</h5>
+                    <p>A. SQLite は強力な RDBMS ですが、テーブル定義や SQL の記述が必要です。Shelflet は Python のクラスとしてデータを定義し、そのまま保存・検索できるため、より手軽にプロトタイピングできます。</p>
                 </div>
-                <div class="col-md-6 mb-4">
-                    <h5>Q. 大規模なデータにも対応できますか？</h5>
-                    <p>A. Pythonの <code>shelve</code> をベースにしているため、数万件程度のデータであれば軽快に動作しますが、数百万件を超えるような巨大なデータセットや、複雑なトランザクション管理が必要な場合は、PostgreSQLやMySQLなどの利用をお勧めします。</p>
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. 大規模なデータにも対応できますか？</h5>
+                    <p>A. 検索は全件をメモリ上で評価するため、数千〜数万件程度が快適に扱える目安です。それ以上の規模や複雑なトランザクションが必要な場合は、SQLite や PostgreSQL などの利用をおすすめします。</p>
                 </div>
-                <div class="col-md-6 mb-4">
-                    <h5>Q. どのような環境で動きますか？</h5>
-                    <p>A. Python 3.6以降の標準ライブラリのみを使用しているため、Windows, macOS, Linuxのあらゆる環境で動作します。レンタルサーバーのCGI環境など、追加ライブラリのインストールが制限されている場所でも威力を発揮します。</p>
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. どのような環境で動きますか？</h5>
+                    <p>A. Python 3.8 以降の標準ライブラリのみで動作し、Windows / macOS / Linux でテストしています。レンタルサーバーの CGI 環境など、追加ライブラリのインストールが制限されている場所でも使えます。</p>
                 </div>
-                <div class="col-md-6 mb-4">
-                    <h5>Q. データの安全性は？</h5>
-                    <p>A. ファイルロック機構により、同時書き込みによる破損を防いでいます。また、JSON形式での書き出しが容易なため、定期的なバックアップも簡単に行えます。</p>
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. データの安全性は？</h5>
+                    <p>A. ファイルロックにより同時書き込みによる破損を防ぎ、保存前には必ずバリデーションが行われます。JSON 形式での書き出しも簡単なので、定期的なバックアップをおすすめします。</p>
+                </div>
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. v1.1 のデータはそのまま使えますか？</h5>
+                    <p>A. はい。保存形式は互換です。ただし <code>db_file</code> を省略していたモデルは保存先の既定値が変わったため、<code>db_file = "data.db"</code> を明示してください（<a href="#upgrade">アップグレード</a>参照）。</p>
+                </div>
+                <div class="col-md-6">
+                    <h5 class="fw-bold">Q. 他のデータベースへ移行できますか？</h5>
+                    <p>A. <code>export_json()</code> で全データを JSON に書き出せます。リレーションは ID で出力されるため、他の ORM やデータベースへの取り込みも容易です。</p>
                 </div>
             </div>
-        </section>
+        </div>
+    </section>
 
-        <!-- ライセンス -->
-        <section id="license" class="py-5">
+    <!-- ライセンス -->
+    <section id="license" class="py-5">
+        <div class="container py-lg-4">
             <h2 class="section-title">ライセンス・商用利用について</h2>
+            <p class="section-sub">個人・商用を問わず自由にご利用いただけます。</p>
             <div class="contact-box">
-                <h3>BSD 3-Clause License</h3>
-                <p>ShelfletはオープンソースとしてBSD 3-Clauseライセンスで公開されています。</p>
+                <h3 class="fw-bold">BSD 3-Clause License</h3>
+                <p>Shelflet はオープンソースとして BSD 3-Clause ライセンスで公開されています。</p>
                 <hr>
                 <h4 class="mt-4">商用利用・カスタマイズをご検討の方へ</h4>
-                <p>BSDライセンスにより、商用・個人を問わず自由にご利用いただけます。もし「独自の機能を追加したい」「商用プロジェクトへの導入サポートが必要」といった場合は、<strong>受託開発や、カスタマイズの開発依頼</strong>も承っております。</p>
+                <p>BSD ライセンスにより、商用・個人を問わず自由にご利用いただけます。もし「独自の機能を追加したい」「商用プロジェクトへの導入サポートが必要」といった場合は、<strong>受託開発や、カスタマイズの開発依頼</strong>も承っております。</p>
                 <div class="mt-4">
                     <a href="https://monou.jp/contact" class="btn btn-primary btn-lg">門王へ相談・お問い合わせ</a>
                 </div>
             </div>
-        </section>
+        </div>
+    </section>
 
-        <!-- 開発元 -->
-        <section id="developer" class="py-5 text-center">
-            <h2 class="section-title">開発元について</h2>
-            <div class="card mx-auto" style="max-width: 600px;">
+    <!-- 開発元 -->
+    <section id="developer" class="py-5 text-center">
+        <div class="container">
+            <h2 class="section-title mb-5">開発元について</h2>
+            <div class="card card-sf mx-auto" style="max-width: 600px; height: auto;">
                 <div class="card-body">
-                    <h5 class="card-title">門王 (Monou)</h5>
+                    <h5 class="card-title fw-bold">門王 (Monou)</h5>
                     <p class="card-text">
                         シンプルで強力なツールの開発を通じて、エンジニアの「面倒くさい」を解決することを目指しています。<br>
-                        Shelfletの他にも、様々なWebアプリケーションやユーティリティの開発を行っています。
+                        Shelflet の他にも、様々な Web アプリケーションやユーティリティの開発を行っています。
                     </p>
                     <a href="https://monou.jp" class="btn btn-outline-primary">公式ホームページ</a>
-                    <div class="mt-3">
-                        <a href="https://twitter.com/monou_jp" class="me-3"><i class="bi bi-twitter"></i></a>
-                        <a href="https://github.com/monou-jp"><i class="bi bi-github"></i></a>
+                    <div class="mt-3 fs-5">
+                        <a href="https://twitter.com/monou_jp" class="me-3" aria-label="X (Twitter)"><i class="bi bi-twitter-x"></i></a>
+                        <a href="https://github.com/monou-jp" aria-label="GitHub"><i class="bi bi-github"></i></a>
                     </div>
                 </div>
             </div>
-        </section>
-    </main>
-
-    <footer>
-        <div class="container text-center">
-            <p>&copy; 2026 Shelflet Project / Developed by <a href="https://monou.jp" class="text-white">門王</a></p>
-            <p class="small opacity-75">Produced by <a href="https://monou.jp" class="text-white text-decoration-none">monou.jp</a></p>
         </div>
-    </footer>
+    </section>
+</main>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<footer>
+    <div class="container text-center">
+        <p class="mb-1">&copy; 2025-2026 Shelflet Project / Developed by <a href="https://monou.jp" class="text-white">門王</a></p>
+        <p class="small opacity-75 mb-0">Produced by <a href="https://monou.jp" class="text-white text-decoration-none">monou.jp</a></p>
+    </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+    hljs.highlightAll();
+
+    function copyText(text, btn) {
+        var done = function () {
+            var icon = btn.querySelector('i');
+            var prev = icon ? icon.className : btn.textContent;
+            if (icon) { icon.className = 'bi bi-check2'; } else { btn.textContent = 'コピーしました'; }
+            setTimeout(function () { if (icon) { icon.className = prev; } else { btn.textContent = prev; } }, 1500);
+        };
+        if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done).catch(function () {}); }
+    }
+
+    // コードブロックにコピーボタンを追加
+    document.querySelectorAll('.code-wrap').forEach(function (wrap) {
+        var code = wrap.querySelector('code');
+        if (!code) { return; }
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-secondary copy-btn';
+        btn.textContent = 'コピー';
+        btn.addEventListener('click', function () { copyText(code.innerText, btn); });
+        wrap.appendChild(btn);
+    });
+    document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            copyText(document.getElementById(btn.getAttribute('data-copy-target')).innerText, btn);
+        });
+    });
+
+    // ダークモード切り替え
+    (function () {
+        var root = document.documentElement;
+        var btn = document.getElementById('themeToggle');
+        var sync = function () {
+            btn.querySelector('i').className = root.getAttribute('data-bs-theme') === 'dark' ? 'bi bi-sun' : 'bi bi-moon-stars';
+        };
+        btn.addEventListener('click', function () {
+            var next = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-bs-theme', next);
+            try { localStorage.setItem('shelflet-theme', next); } catch (e) {}
+            sync();
+        });
+        sync();
+    })();
+</script>
 </body>
 </html>
