@@ -95,7 +95,7 @@
 ### 追加
 - 初版リリース。モデル定義、バリデーション、`ForeignKey` / `ManyToManyField`、`AutoField`、JSON 入出力などの基本機能。
 
-[1.2.0]: https://github.com/monou-jp/Shelflet/compare/fb87bd1...HEAD
+[1.2.0]: https://github.com/monou-jp/Shelflet/compare/fb87bd1...v1.2.0
 [1.1.1]: https://github.com/monou-jp/Shelflet/compare/4257d61...fb87bd1
 [1.1.0]: https://github.com/monou-jp/Shelflet/compare/01cf17b...4257d61
 [1.0.0]: https://github.com/monou-jp/Shelflet/commit/01cf17b
